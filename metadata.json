@@ -1,0 +1,6 @@
+{
+  "name": "LEQIR ALBUM",
+  "description": "Every Photograph Deserves a Story. A luxury web-based photobook design and high-resolution digital PDF publishing platform for photographers, studios, and discerning storytellers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

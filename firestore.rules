@@ -1,0 +1,777 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // GLOBAL PRIMITIVES
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isPlatformOwner() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/owners/$(request.auth.uid)) ||
+        request.auth.token.email == 'stagsyaqir@gmail.com'
+      );
+    }
+
+    function isAdmin() {
+      return isPlatformOwner() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidHexColor(val) {
+      return val is string && val.size() <= 24 && val.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function isValidCategory(val) {
+      return val is string && val.size() <= 32 && val in [
+        'Wedding', 'Engagement', 'Family', 'Travel',
+        'Graduation', 'Birthday', 'Lifestyle', 'Portfolio'
+      ];
+    }
+
+    function isValidOrientation(val) {
+      return val is string && val.size() <= 16 && val in ['square', 'landscape', 'portrait'];
+    }
+
+    function isValidDimensions(dims) {
+      return dims is map &&
+        dims.keys().hasAll(['preset', 'widthIn', 'heightIn', 'orientation', 'unit', 'bleedIn', 'safeMarginIn', 'targetDpi']) &&
+        dims.keys().hasOnly(['preset', 'widthIn', 'heightIn', 'orientation', 'unit', 'bleedIn', 'safeMarginIn', 'targetDpi']) &&
+        dims.preset is string && dims.preset.size() <= 24 && dims.preset in ['square-12x12', 'landscape-12x8', 'portrait-8x12', 'custom'] &&
+        dims.widthIn is number && dims.widthIn >= 4 && dims.widthIn <= 24 &&
+        dims.heightIn is number && dims.heightIn >= 4 && dims.heightIn <= 24 &&
+        isValidOrientation(dims.orientation) &&
+        dims.unit is string && dims.unit.size() <= 4 && dims.unit in ['in', 'mm'] &&
+        dims.bleedIn is number && dims.bleedIn >= 0 && dims.bleedIn <= 0.5 &&
+        dims.safeMarginIn is number && dims.safeMarginIn >= 0.125 && dims.safeMarginIn <= 1.5 &&
+        dims.targetDpi is number && dims.targetDpi >= 150 && dims.targetDpi <= 600;
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS (PILLAR 2: ANTI-UPDATE-GAP)
+    // =========================================================================
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'defaultUnit', 'defaultBleedIn', 'plan', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'studioName', 'defaultUnit', 'defaultBleedIn', 'plan', 'accountStatus', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() <= 200 &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        (!('studioName' in data) || (data.studioName is string && data.studioName.size() <= 120)) &&
+        data.defaultUnit is string && data.defaultUnit.size() <= 4 && data.defaultUnit in ['in', 'mm'] &&
+        data.defaultBleedIn is number && data.defaultBleedIn >= 0 && data.defaultBleedIn <= 0.5 &&
+        data.plan is string && data.plan.size() <= 16 && data.plan in ['free', 'personal', 'creator', 'studio', 'atelier'] &&
+        (!('accountStatus' in data) || (data.accountStatus is string && data.accountStatus.size() <= 16 && data.accountStatus in ['active', 'suspended'])) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() <= 200 &&
+        isValidId(data.grantedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAlbumProject(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'category', 'dimensions', 'designMethod',
+          'pageCount', 'status', 'coverBackgroundColor', 'isSample', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'title', 'category', 'dimensions', 'designMethod', 'templateId',
+          'pageCount', 'status', 'coverBackgroundColor', 'coverThumbnailUrl', 'isSample', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        isValidCategory(data.category) &&
+        isValidDimensions(data.dimensions) &&
+        data.designMethod is string && data.designMethod.size() <= 20 && data.designMethod in ['blank', 'template', 'auto-arrange'] &&
+        (!('templateId' in data) || (data.templateId is string && data.templateId.size() <= 80)) &&
+        data.pageCount is int && data.pageCount >= 2 && data.pageCount <= 200 &&
+        data.status is string && data.status.size() <= 16 && data.status in ['draft', 'in-review', 'ready', 'archived'] &&
+        isValidHexColor(data.coverBackgroundColor) &&
+        (!('coverThumbnailUrl' in data) || (data.coverThumbnailUrl is string && data.coverThumbnailUrl.size() <= 500)) &&
+        data.isSample is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAlbumPage(data) {
+      return data.keys().hasAll(['projectId', 'ownerId', 'pageNumber', 'type', 'backgroundColor', 'objects', 'updatedAt']) &&
+        data.keys().hasOnly(['projectId', 'ownerId', 'pageNumber', 'name', 'type', 'backgroundColor', 'backgroundImageUrl', 'layoutId', 'objects', 'updatedAt']) &&
+        isValidId(data.projectId) &&
+        isValidId(data.ownerId) &&
+        data.pageNumber is int && data.pageNumber >= 1 && data.pageNumber <= 200 &&
+        (!('name' in data) || (data.name is string && data.name.size() <= 80)) &&
+        data.type is string && data.type.size() <= 16 && data.type in ['cover', 'inside', 'backCover'] &&
+        isValidHexColor(data.backgroundColor) &&
+        (!('backgroundImageUrl' in data) || (data.backgroundImageUrl is string && data.backgroundImageUrl.size() <= 500)) &&
+        (!('layoutId' in data) || (data.layoutId is string && data.layoutId.size() <= 80)) &&
+        data.objects is list && data.objects.size() <= 60 &&
+        (data.objects.size() == 0 || data.objects[0] is map) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCustomTemplate(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'category', 'description', 'orientation', 'isPublic', 'isActive', 'defaultBackgroundColor', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'name', 'category', 'description', 'orientation', 'isPublic', 'isActive',
+          'defaultBackgroundColor', 'templateScope', 'style', 'isFeatured', 'thumbnailUrl', 'tags', 'pagesJson',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        isValidCategory(data.category) &&
+        data.description is string && data.description.size() <= 300 &&
+        isValidOrientation(data.orientation) &&
+        data.isPublic is bool &&
+        data.isActive is bool &&
+        isValidHexColor(data.defaultBackgroundColor) &&
+        (!('templateScope' in data) || (data.templateScope is string && data.templateScope in ['page', 'spread', 'album'])) &&
+        (!('style' in data) || (data.style is string && data.style.size() <= 60)) &&
+        (!('isFeatured' in data) || data.isFeatured is bool) &&
+        (!('thumbnailUrl' in data) || (data.thumbnailUrl is string && data.thumbnailUrl.size() <= 500)) &&
+        (!('tags' in data) || (data.tags is list && data.tags.size() <= 12)) &&
+        (!('pagesJson' in data) || (data.pagesJson is string && data.pagesJson.size() <= 120000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMediaAsset(data) {
+      return data.keys().hasAll(['ownerId', 'fileName', 'storagePath', 'widthPx', 'heightPx', 'fileSizeBytes', 'mimeType', 'createdAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'projectId', 'fileName', 'originalFileName', 'storagePath', 'originalUrl',
+          'thumbnailPath', 'thumbnailUrl', 'previewPath', 'previewUrl',
+          'widthPx', 'heightPx', 'aspectRatio', 'orientation', 'fileSizeBytes', 'mimeType',
+          'checksum', 'perceptualHash', 'tags', 'folderId', 'collectionIds',
+          'isFavorite', 'isTrashed', 'trashedAt', 'processingStatus', 'processingError',
+          'exif', 'uploadedAt', 'lastModifiedAt', 'createdAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        (!('projectId' in data) || isValidId(data.projectId)) &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200 &&
+        (!('originalFileName' in data) || (data.originalFileName is string && data.originalFileName.size() >= 1 && data.originalFileName.size() <= 200)) &&
+        data.storagePath is string && data.storagePath.size() >= 1 && data.storagePath.size() <= 500 &&
+        (!('originalUrl' in data) || (data.originalUrl is string && data.originalUrl.size() <= 500)) &&
+        (!('thumbnailPath' in data) || (data.thumbnailPath is string && data.thumbnailPath.size() <= 500)) &&
+        (!('thumbnailUrl' in data) || (data.thumbnailUrl is string && data.thumbnailUrl.size() <= 500)) &&
+        (!('previewPath' in data) || (data.previewPath is string && data.previewPath.size() <= 500)) &&
+        (!('previewUrl' in data) || (data.previewUrl is string && data.previewUrl.size() <= 500)) &&
+        data.widthPx is int && data.widthPx > 0 && data.widthPx <= 50000 &&
+        data.heightPx is int && data.heightPx > 0 && data.heightPx <= 50000 &&
+        (!('aspectRatio' in data) || (data.aspectRatio is number && data.aspectRatio > 0 && data.aspectRatio <= 100)) &&
+        (!('orientation' in data) || isValidOrientation(data.orientation)) &&
+        data.fileSizeBytes is int && data.fileSizeBytes > 0 && data.fileSizeBytes <= 104857600 &&
+        data.mimeType is string && data.mimeType.size() <= 64 &&
+        (!('checksum' in data) || (data.checksum is string && data.checksum.size() <= 128)) &&
+        (!('perceptualHash' in data) || (data.perceptualHash is string && data.perceptualHash.size() <= 32)) &&
+        (!('tags' in data) || (data.tags is list && data.tags.size() <= 30)) &&
+        (!('folderId' in data) || data.folderId == null || isValidId(data.folderId)) &&
+        (!('collectionIds' in data) || (data.collectionIds is list && data.collectionIds.size() <= 30)) &&
+        (!('isFavorite' in data) || data.isFavorite is bool) &&
+        (!('isTrashed' in data) || data.isTrashed is bool) &&
+        (!('trashedAt' in data) || data.trashedAt == null || (data.trashedAt is string && data.trashedAt.size() <= 64)) &&
+        (!('processingStatus' in data) || (data.processingStatus is string && data.processingStatus in ['pending', 'processing', 'completed', 'failed'])) &&
+        (!('processingError' in data) || (data.processingError is string && data.processingError.size() <= 300)) &&
+        (!('exif' in data) || (data.exif is map && data.exif.keys().size() <= 12)) &&
+        (!('uploadedAt' in data) || (data.uploadedAt is string && data.uploadedAt.size() <= 64)) &&
+        (!('lastModifiedAt' in data) || (data.lastModifiedAt is string && data.lastModifiedAt.size() <= 64)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMediaFolder(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'parentId', 'projectId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        (!('parentId' in data) || data.parentId == null || isValidId(data.parentId)) &&
+        (!('projectId' in data) || data.projectId == null || isValidId(data.projectId)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMediaCollection(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'description', 'projectId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 240)) &&
+        (!('projectId' in data) || data.projectId == null || isValidId(data.projectId)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExportJob(data) {
+      return data.keys().hasAll(['ownerId', 'projectId', 'projectTitle', 'layoutMode', 'quality', 'includeCover', 'includeBleed', 'includePageNumbers', 'status', 'pageCount', 'createdAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'projectId', 'projectTitle', 'layoutMode', 'quality',
+          'includeCover', 'includeBleed', 'includePageNumbers', 'status', 'pageCount',
+          'fileName', 'fileSizeBytes', 'bleedMm', 'pageScope', 'storagePath', 'downloadUrl', 'errorMessage',
+          'createdAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.projectId) &&
+        data.projectTitle is string && data.projectTitle.size() >= 1 && data.projectTitle.size() <= 120 &&
+        data.layoutMode is string && data.layoutMode.size() <= 20 && data.layoutMode in ['single-page', 'double-spread'] &&
+        data.quality is string && data.quality.size() <= 20 && data.quality in ['digital', 'print-300dpi'] &&
+        data.includeCover is bool &&
+        data.includeBleed is bool &&
+        data.includePageNumbers is bool &&
+        data.status is string && data.status.size() <= 16 && data.status in ['queued', 'processing', 'completed', 'failed'] &&
+        data.pageCount is int && data.pageCount >= 1 && data.pageCount <= 200 &&
+        (!('fileName' in data) || (data.fileName is string && data.fileName.size() <= 200)) &&
+        (!('fileSizeBytes' in data) || (data.fileSizeBytes is int && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 524288000)) &&
+        (!('bleedMm' in data) || (data.bleedMm is number && data.bleedMm >= 0 && data.bleedMm <= 25)) &&
+        (!('pageScope' in data) || (data.pageScope is string && data.pageScope.size() <= 20 && data.pageScope in ['all', 'custom-range', 'cover-only', 'interior-only'])) &&
+        (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() <= 500)) &&
+        (!('downloadUrl' in data) || (data.downloadUrl is string && data.downloadUrl.size() <= 500)) &&
+        (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 300)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAppSettings(data) {
+      return data.keys().hasAll(['defaultDpi', 'maxPageCount', 'defaultBleedIn', 'defaultSafeMarginIn', 'updatedAt', 'updatedBy']) &&
+        data.keys().hasOnly(['defaultDpi', 'maxPageCount', 'defaultBleedIn', 'defaultSafeMarginIn', 'announcement', 'updatedAt', 'updatedBy']) &&
+        data.defaultDpi is int && data.defaultDpi >= 150 && data.defaultDpi <= 600 &&
+        data.maxPageCount is int && data.maxPageCount >= 20 && data.maxPageCount <= 200 &&
+        data.defaultBleedIn is number && data.defaultBleedIn >= 0 && data.defaultBleedIn <= 0.5 &&
+        data.defaultSafeMarginIn is number && data.defaultSafeMarginIn >= 0.125 && data.defaultSafeMarginIn <= 1.5 &&
+        (!('announcement' in data) || (data.announcement is string && data.announcement.size() <= 240)) &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // COLLECTIONS
+    // =========================================================================
+
+    // 1. User Profiles (PII Isolated: Owner or Admin only)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        userId == request.auth.uid &&
+        incoming().uid == request.auth.uid &&
+        incoming().plan == 'personal' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isOwner(userId) &&
+            incoming().plan == existing().plan &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'studioName', 'photoURL', 'defaultUnit', 'defaultBleedIn', 'updatedAt'])
+          ) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['plan', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 2. Trusted Admin Records (Managed strictly by Platform Owner — never self-promoted)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isPlatformOwner() &&
+        isValidId(userId) &&
+        isValidAdminRecord(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isPlatformOwner();
+    }
+
+    // 2b. Trusted Platform Owner Records (Strictly isolated; never self-promoted)
+    match /owners/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isPlatformOwner());
+      allow list: if isPlatformOwner();
+      allow create: if isPlatformOwner() &&
+        isValidId(userId) &&
+        isValidAdminRecord(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isPlatformOwner() && userId != request.auth.uid;
+    }
+
+    // 3. Album Projects
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser() &&
+        isValidId(projectId) &&
+        isValidAlbumProject(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'draft' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(projectId) &&
+        isValidAlbumProject(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().status != 'archived' || isAdmin()) && (
+          (existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'status', 'pageCount', 'coverBackgroundColor', 'coverThumbnailUrl', 'dimensions', 'updatedAt'
+            ])
+          ) ||
+          isAdmin()
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(projectId) &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+
+      // 4. Album Pages Subcollection (Master Gate Relational Sync)
+      match /pages/{pageId} {
+        function isParentOwnerOrAdmin() {
+          return exists(/databases/$(database)/documents/projects/$(projectId)) && (
+            get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid ||
+            isAdmin()
+          );
+        }
+
+        allow get: if isValidId(projectId) && isValidId(pageId) && isSignedIn() && isParentOwnerOrAdmin();
+        allow list: if isValidId(projectId) && isSignedIn() && isParentOwnerOrAdmin();
+
+        allow create: if isVerifiedUser() &&
+          isValidId(projectId) &&
+          isValidId(pageId) &&
+          isValidAlbumPage(incoming()) &&
+          incoming().projectId == projectId &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          isParentOwnerOrAdmin();
+
+        allow update: if isVerifiedUser() &&
+          isValidId(projectId) &&
+          isValidId(pageId) &&
+          isValidAlbumPage(incoming()) &&
+          incoming().projectId == existing().projectId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().updatedAt == request.time &&
+          isParentOwnerOrAdmin() && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'pageNumber', 'name', 'type', 'backgroundColor', 'backgroundImageUrl', 'layoutId', 'objects', 'updatedAt'
+            ]) ||
+            isAdmin()
+          );
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(projectId) &&
+          isValidId(pageId) &&
+          isParentOwnerOrAdmin();
+      }
+    }
+
+    // 5. Custom Templates
+    match /templates/{templateId} {
+      allow get: if isValidId(templateId) && isSignedIn() && (
+        existing().ownerId == request.auth.uid || existing().isPublic == true || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.ownerId == request.auth.uid || resource.data.isPublic == true || isAdmin()
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(templateId) &&
+        isValidCustomTemplate(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        (incoming().isPublic == false || isAdmin()) &&
+        (!('isFeatured' in incoming()) || incoming().isFeatured == false || isAdmin()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(templateId) &&
+        isValidCustomTemplate(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (existing().ownerId == request.auth.uid &&
+            incoming().isPublic == existing().isPublic &&
+            (!('isFeatured' in incoming()) || (('isFeatured' in existing()) && incoming().isFeatured == existing().isFeatured) || incoming().isFeatured == false) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'category', 'description', 'orientation', 'isActive',
+              'defaultBackgroundColor', 'templateScope', 'style', 'thumbnailUrl', 'tags', 'pagesJson', 'updatedAt'
+            ])
+          ) ||
+          isAdmin()
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(templateId) &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 6. Media Assets
+    match /mediaAssets/{assetId} {
+      allow get: if isValidId(assetId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser() &&
+        isValidId(assetId) &&
+        isValidMediaAsset(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (!('projectId' in incoming()) || (
+          exists(/databases/$(database)/documents/projects/$(incoming().projectId)) &&
+          get(/databases/$(database)/documents/projects/$(incoming().projectId)).data.ownerId == request.auth.uid
+        ));
+
+      allow update: if isVerifiedUser() &&
+        isValidId(assetId) &&
+        isValidMediaAsset(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().storagePath == existing().storagePath &&
+        incoming().createdAt == existing().createdAt && (
+          (existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fileName', 'originalUrl', 'thumbnailPath', 'thumbnailUrl',
+              'previewPath', 'previewUrl', 'tags', 'folderId', 'collectionIds',
+              'isFavorite', 'isTrashed', 'trashedAt', 'processingStatus',
+              'processingError', 'lastModifiedAt'
+            ])
+          ) ||
+          isAdmin()
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(assetId) &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 6b. Media Folders
+    match /mediaFolders/{folderId} {
+      allow get: if isValidId(folderId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser() &&
+        isValidId(folderId) &&
+        isValidMediaFolder(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(folderId) &&
+        isValidMediaFolder(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'parentId', 'projectId', 'updatedAt'])
+          ) ||
+          isAdmin()
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(folderId) &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 6c. Media Collections
+    match /mediaCollections/{collectionId} {
+      allow get: if isValidId(collectionId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser() &&
+        isValidId(collectionId) &&
+        isValidMediaCollection(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(collectionId) &&
+        isValidMediaCollection(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'projectId', 'updatedAt'])
+          ) ||
+          isAdmin()
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(collectionId) &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 7. Export Jobs
+    match /exportJobs/{jobId} {
+      allow get: if isValidId(jobId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser() &&
+        isValidId(jobId) &&
+        isValidExportJob(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'queued' &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/projects/$(incoming().projectId)) &&
+        get(/databases/$(database)/documents/projects/$(incoming().projectId)).data.ownerId == request.auth.uid;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(jobId) &&
+        isValidExportJob(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().projectId == existing().projectId &&
+        incoming().createdAt == existing().createdAt &&
+        ((existing().status != 'completed' && existing().status != 'failed') || isAdmin()) && (
+          (existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'fileName', 'fileSizeBytes', 'storagePath', 'downloadUrl', 'errorMessage'
+            ])
+          ) ||
+          isAdmin()
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(jobId) &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 8. Global Application Settings
+    match /appSettings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() &&
+        isValidId(settingId) &&
+        isValidAppSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // PHASE 7: COMMERCIALIZATION & BUSINESS SYSTEM COLLECTIONS
+    // Users can NEVER directly write subscriptions, entitlements, credits,
+    // usage quotas, transactions, invoices, or audit logs from the client.
+    // =========================================================================
+
+    function isValidCommercialPlan(data) {
+      return data.keys().hasAll(['id', 'name', 'currency', 'monthlyPriceSen', 'annualPriceSen', 'isActive', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.currency is string && data.currency == 'MYR' &&
+        data.monthlyPriceSen is int && data.monthlyPriceSen >= 0 &&
+        data.annualPriceSen is int && data.annualPriceSen >= 0 &&
+        data.isActive is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayPerExportProduct(data) {
+      return data.keys().hasAll(['id', 'type', 'name', 'currency', 'priceSen', 'grantQuantity', 'isActive', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.type is string && data.type in ['digital_pdf', 'high_res_pdf', 'premium_template_pack', 'ai_credits', 'storage_addon'] &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.currency is string && data.currency == 'MYR' &&
+        data.priceSen is int && data.priceSen >= 100 &&
+        data.grantQuantity is int && data.grantQuantity >= 1 &&
+        data.isActive is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotificationUpdate(next, prev) {
+      return next.ownerId == prev.ownerId &&
+        next.category == prev.category &&
+        next.title == prev.title &&
+        next.message == prev.message &&
+        next.createdAt == prev.createdAt &&
+        next.read is bool &&
+        next.diff(prev).affectedKeys().hasOnly(['read']);
+    }
+
+    // 9. Subscription Plans (public active catalog, strictly Owner-managed writes)
+    match /subscriptionPlans/{planId} {
+      allow get: if isValidId(planId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create, update: if isPlatformOwner() &&
+        isValidId(planId) &&
+        isValidCommercialPlan(incoming()) &&
+        incoming().id == planId &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 9b. Immutable Plan Price Versions (safe price versioning history; Owner read & create only)
+    match /priceVersions/{versionId} {
+      allow get: if isValidId(versionId) && isPlatformOwner();
+      allow list: if isPlatformOwner();
+      allow create: if isPlatformOwner() &&
+        isValidId(versionId) &&
+        incoming().changedByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 10. Pay-per-Export Products (public active catalog, strictly Owner-managed writes)
+    match /payPerExportProducts/{productId} {
+      allow get: if isValidId(productId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create, update: if isPlatformOwner() &&
+        isValidId(productId) &&
+        isValidPayPerExportProduct(incoming()) &&
+        incoming().id == productId &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 11. User Subscriptions (read-only for customer; strictly server/Owner managed)
+    match /userSubscriptions/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isPlatformOwner() && isValidId(userId);
+      allow delete: if false;
+    }
+
+    // 11b. Centralized Customer Entitlement Overrides (read-only for customer; strictly Owner managed)
+    match /entitlementOverrides/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isPlatformOwner());
+      allow list: if isPlatformOwner();
+      allow create, update: if isPlatformOwner() &&
+        isValidId(userId) &&
+        incoming().uid == userId &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isPlatformOwner();
+    }
+
+    // 12. Transactions (read-only for customer; strictly server/Owner managed)
+    match /transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create, update: if isPlatformOwner() && isValidId(transactionId);
+      allow delete: if false;
+    }
+
+    // 13. Invoices (read-only for customer; strictly server/Owner managed)
+    match /invoices/{invoiceId} {
+      allow get: if isValidId(invoiceId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create, update: if isPlatformOwner() && isValidId(invoiceId);
+      allow delete: if false;
+    }
+
+    // 14. User Entitlements / Pay-per-Export Passes (read-only for customer; strictly server/Owner managed)
+    match /userEntitlements/{entitlementId} {
+      allow get: if isValidId(entitlementId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create, update: if isPlatformOwner() && isValidId(entitlementId);
+      allow delete: if false;
+    }
+
+    // 15. Usage Records (read-only for customer; strictly server/Owner managed)
+    match /usageRecords/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isPlatformOwner() && isValidId(userId);
+      allow delete: if false;
+    }
+
+    // 16. AI Credit Transactions (read-only for customer; strictly server/Owner managed)
+    match /aiCreditTransactions/{txId} {
+      allow get: if isValidId(txId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isPlatformOwner() && isValidId(txId);
+      allow update, delete: if false;
+    }
+
+    // 17. Studio Branding Profiles (read-only for customer; mutated via verified server entitlements or Owner)
+    match /studioProfiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isPlatformOwner() && isValidId(userId);
+      allow delete: if false;
+    }
+
+    // 18. In-App Notifications (customer can read and mark read only)
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isAdmin() && isValidId(notificationId);
+      allow update: if isVerifiedUser() &&
+        isValidId(notificationId) &&
+        ((existing().ownerId == request.auth.uid && isValidNotificationUpdate(incoming(), existing())) || isAdmin());
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    // 19. Immutable Admin & Owner Audit Logs (admin/owner read & create only; never updated or deleted)
+    match /adminAuditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(logId) &&
+        incoming().adminUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 20. Owner System Settings (Payment Gateway HOLD Mode & global controls; strictly Owner write)
+    match /systemSettings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if isPlatformOwner();
+      allow create, update: if isPlatformOwner() &&
+        isValidId(settingId) &&
+        incoming().paymentGatewayMode is string &&
+        incoming().paymentGatewayMode in ['hold', 'live'] &&
+        incoming().checkoutEnabled is bool &&
+        incoming().allowInternalTestSubscriptions is bool &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

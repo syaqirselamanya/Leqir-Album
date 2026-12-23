@@ -1,0 +1,521 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated LEQIR ALBUM studio user profile and publishing defaults.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "studioName": { "type": "string", "maxLength": 120 },
+        "defaultUnit": { "type": "string", "enum": ["in", "mm"] },
+        "defaultBleedIn": { "type": "number" },
+        "plan": { "type": "string", "enum": ["personal", "studio", "atelier"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "defaultUnit", "defaultBleedIn", "plan", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator grant document for RBAC verification.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "OwnerRecord": {
+      "title": "OwnerRecord",
+      "description": "Trusted platform owner record separate from ordinary administrators.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "AlbumProject": {
+      "title": "AlbumProject",
+      "description": "A photobook publishing project with physical-dimension-independent settings.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": {
+          "type": "string",
+          "enum": ["Wedding", "Engagement", "Family", "Travel", "Graduation", "Birthday", "Lifestyle", "Portfolio"]
+        },
+        "dimensions": { "type": "object" },
+        "designMethod": { "type": "string", "enum": ["blank", "template", "auto-arrange"] },
+        "templateId": { "type": "string", "maxLength": 80 },
+        "pageCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "in-review", "ready", "archived"] },
+        "coverBackgroundColor": { "type": "string", "maxLength": 24, "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "coverThumbnailUrl": { "type": "string", "maxLength": 500 },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "dimensions", "designMethod", "pageCount", "status", "coverBackgroundColor", "isSample", "createdAt", "updatedAt"]
+    },
+    "AlbumPage": {
+      "title": "AlbumPage",
+      "description": "Structured editable page containing independent JSON layout objects in physical document coordinates.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pageNumber": { "type": "number" },
+        "name": { "type": "string", "maxLength": 80 },
+        "type": { "type": "string", "enum": ["cover", "inside", "backCover"] },
+        "backgroundColor": { "type": "string", "maxLength": 24, "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "backgroundImageUrl": { "type": "string", "maxLength": 500 },
+        "layoutId": { "type": "string", "maxLength": 80 },
+        "objects": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "ownerId", "pageNumber", "type", "backgroundColor", "objects", "updatedAt"]
+    },
+    "CustomTemplate": {
+      "title": "CustomTemplate",
+      "description": "Reusable photobook template metadata managed by users or admins.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": {
+          "type": "string",
+          "enum": ["Wedding", "Engagement", "Family", "Travel", "Graduation", "Birthday", "Lifestyle", "Portfolio"]
+        },
+        "description": { "type": "string", "maxLength": 300 },
+        "orientation": { "type": "string", "enum": ["square", "landscape", "portrait"] },
+        "isPublic": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "defaultBackgroundColor": { "type": "string", "maxLength": 24, "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "templateScope": { "type": "string", "enum": ["page", "spread", "album"] },
+        "style": { "type": "string", "maxLength": 60 },
+        "isFeatured": { "type": "boolean" },
+        "thumbnailUrl": { "type": "string", "maxLength": 500 },
+        "tags": { "type": "array" },
+        "pagesJson": { "type": "string", "maxLength": 120000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "category", "description", "orientation", "isPublic", "isActive", "defaultBackgroundColor", "createdAt", "updatedAt"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Uploaded photograph metadata pointing to untouched original Firebase Storage objects, thumbnails, previews, EXIF, and organization fields.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "originalFileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "storagePath": { "type": "string", "maxLength": 500 },
+        "originalUrl": { "type": "string", "maxLength": 500 },
+        "thumbnailPath": { "type": "string", "maxLength": 500 },
+        "thumbnailUrl": { "type": "string", "maxLength": 500 },
+        "previewPath": { "type": "string", "maxLength": 500 },
+        "previewUrl": { "type": "string", "maxLength": 500 },
+        "widthPx": { "type": "number" },
+        "heightPx": { "type": "number" },
+        "aspectRatio": { "type": "number" },
+        "orientation": { "type": "string", "enum": ["square", "landscape", "portrait"] },
+        "fileSizeBytes": { "type": "number" },
+        "mimeType": { "type": "string", "maxLength": 64 },
+        "checksum": { "type": "string", "maxLength": 128 },
+        "perceptualHash": { "type": "string", "maxLength": 32 },
+        "tags": { "type": "array" },
+        "folderId": { "type": "string", "maxLength": 128 },
+        "collectionIds": { "type": "array" },
+        "isFavorite": { "type": "boolean" },
+        "isTrashed": { "type": "boolean" },
+        "trashedAt": { "type": "string", "maxLength": 64 },
+        "processingStatus": { "type": "string", "enum": ["pending", "processing", "completed", "failed"] },
+        "processingError": { "type": "string", "maxLength": 300 },
+        "exif": { "type": "object" },
+        "uploadedAt": { "type": "string", "maxLength": 64 },
+        "lastModifiedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "fileName", "storagePath", "widthPx", "heightPx", "fileSizeBytes", "mimeType", "createdAt"]
+    },
+    "MediaFolder": {
+      "title": "MediaFolder",
+      "description": "User-defined hierarchical folder for organizing photographs in the Image Library.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "createdAt", "updatedAt"]
+    },
+    "MediaCollection": {
+      "title": "MediaCollection",
+      "description": "Flexible virtual grouping of photographs without duplicating original image files.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 240 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "createdAt", "updatedAt"]
+    },
+    "ExportJob": {
+      "title": "ExportJob",
+      "description": "PDF publishing export history record with print specifications and generated file metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "layoutMode": { "type": "string", "enum": ["single-page", "double-spread"] },
+        "quality": { "type": "string", "enum": ["digital", "print-300dpi"] },
+        "includeCover": { "type": "boolean" },
+        "includeBleed": { "type": "boolean" },
+        "includePageNumbers": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["queued", "processing", "completed", "failed"] },
+        "pageCount": { "type": "number" },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "fileSizeBytes": { "type": "number" },
+        "bleedMm": { "type": "number" },
+        "pageScope": { "type": "string", "enum": ["all", "custom-range", "cover-only", "interior-only"] },
+        "storagePath": { "type": "string", "maxLength": 500 },
+        "downloadUrl": { "type": "string", "maxLength": 500 },
+        "errorMessage": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "projectTitle", "layoutMode", "quality", "includeCover", "includeBleed", "includePageNumbers", "status", "pageCount", "createdAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Global platform configuration managed exclusively by administrators.",
+      "type": "object",
+      "properties": {
+        "defaultDpi": { "type": "number" },
+        "maxPageCount": { "type": "number" },
+        "defaultBleedIn": { "type": "number" },
+        "defaultSafeMarginIn": { "type": "number" },
+        "announcement": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["defaultDpi", "maxPageCount", "defaultBleedIn", "defaultSafeMarginIn", "updatedAt", "updatedBy"]
+    },
+    "SubscriptionPlan": {
+      "title": "SubscriptionPlan",
+      "description": "Admin-configurable MYR subscription plan definition, quotas, and feature flags.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "currency": { "type": "string", "enum": ["MYR"] },
+        "monthlyPriceSen": { "type": "number" },
+        "annualPriceSen": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "currency", "monthlyPriceSen", "annualPriceSen", "isActive", "updatedAt"]
+    },
+    "PayPerExportProduct": {
+      "title": "PayPerExportProduct",
+      "description": "Admin-configurable one-time pay-per-export or add-on SKU in MYR.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "type": { "type": "string", "enum": ["digital_pdf", "high_res_pdf", "premium_template_pack", "ai_credits", "storage_addon"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "currency": { "type": "string", "enum": ["MYR"] },
+        "priceSen": { "type": "number" },
+        "grantQuantity": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "name", "currency", "priceSen", "grantQuantity", "isActive", "updatedAt"]
+    },
+    "UserSubscription": {
+      "title": "UserSubscription",
+      "description": "Server-authoritative user subscription status and billing period.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "planId": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["free", "trial", "active", "past_due", "cancelled", "expired"] },
+        "billingInterval": { "type": "string", "enum": ["monthly", "annual"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "planId", "status", "billingInterval", "updatedAt"]
+    },
+    "TransactionRecord": {
+      "title": "TransactionRecord",
+      "description": "Verified Malaysian payment gateway transaction record (ToyyibPay / Billplz).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "gateway": { "type": "string", "enum": ["toyyibpay", "billplz", "stripe"] },
+        "kind": { "type": "string", "enum": ["subscription", "pay_per_export"] },
+        "amountSen": { "type": "number" },
+        "currency": { "type": "string", "enum": ["MYR"] },
+        "status": { "type": "string", "enum": ["pending", "verified", "failed", "refunded", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "gateway", "kind", "amountSen", "currency", "status", "createdAt"]
+    },
+    "InvoiceRecord": {
+      "title": "InvoiceRecord",
+      "description": "Official invoice generated after verified payment.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "maxLength": 64 },
+        "transactionId": { "type": "string", "maxLength": 128 },
+        "amountSen": { "type": "number" },
+        "currency": { "type": "string", "enum": ["MYR"] },
+        "status": { "type": "string", "enum": ["paid", "void", "refunded"] },
+        "issuedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "invoiceNumber", "transactionId", "amountSen", "currency", "status", "issuedAt"]
+    },
+    "UserEntitlement": {
+      "title": "UserEntitlement",
+      "description": "One-time pay-per-export entitlement pass with strict single-claim tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "productId": { "type": "string", "maxLength": 64 },
+        "transactionId": { "type": "string", "maxLength": 128 },
+        "totalClaims": { "type": "number" },
+        "consumedClaims": { "type": "number" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "productId", "transactionId", "totalClaims", "consumedClaims", "grantedAt"]
+    },
+    "UsageRecord": {
+      "title": "UsageRecord",
+      "description": "Server-tracked quota consumption per user billing period.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "periodKey": { "type": "string", "maxLength": 16 },
+        "activeProjectsCount": { "type": "number" },
+        "storageBytesUsed": { "type": "number" },
+        "aiCreditsUsedThisPeriod": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "periodKey", "activeProjectsCount", "storageBytesUsed", "aiCreditsUsedThisPeriod", "updatedAt"]
+    },
+    "AiCreditTransaction": {
+      "title": "AiCreditTransaction",
+      "description": "Immutable AI credit reservation, commit, purchase, and automatic refund ledger entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "deltaCredits": { "type": "number" },
+        "status": { "type": "string", "enum": ["reserved", "committed", "refunded"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "idempotencyKey", "deltaCredits", "status", "createdAt"]
+    },
+    "StudioBrandingProfile": {
+      "title": "StudioBrandingProfile",
+      "description": "Creator and Studio photographer branding configuration for PDF colophons and client presentation.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "studioName": { "type": "string", "maxLength": 120 },
+        "primaryColor": { "type": "string", "maxLength": 16 },
+        "accentColor": { "type": "string", "maxLength": 16 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "studioName", "primaryColor", "accentColor", "updatedAt"]
+    },
+    "NotificationRecord": {
+      "title": "NotificationRecord",
+      "description": "In-app billing, payment, subscription, and quota alert notification.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 400 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "category", "title", "message", "read", "createdAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable administrator and owner action audit log.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string", "maxLength": 128 },
+        "adminEmail": { "type": "string", "maxLength": 200 },
+        "action": { "type": "string", "maxLength": 64 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "adminEmail", "action", "targetId", "summary", "createdAt"]
+    },
+    "PlanPriceVersion": {
+      "title": "PlanPriceVersion",
+      "description": "Immutable historical pricing and quota version snapshot for safe price versioning.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "planId": { "type": "string", "maxLength": 64 },
+        "version": { "type": "number" },
+        "monthlyPriceSen": { "type": "number" },
+        "annualPriceSen": { "type": "number" },
+        "effectiveFrom": { "type": "string", "format": "date-time" },
+        "changedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "planId", "version", "monthlyPriceSen", "annualPriceSen", "effectiveFrom", "changedByUid", "createdAt"]
+    },
+    "EntitlementOverride": {
+      "title": "EntitlementOverride",
+      "description": "Owner-managed per-customer quota and feature override record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 240 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "note", "updatedByUid", "updatedAt"]
+    },
+    "SystemSettings": {
+      "title": "SystemSettings",
+      "description": "Owner-controlled global platform settings including Payment Gateway HOLD Mode.",
+      "type": "object",
+      "properties": {
+        "paymentGatewayMode": { "type": "string", "enum": ["hold", "live"] },
+        "checkoutEnabled": { "type": "boolean" },
+        "allowInternalTestSubscriptions": { "type": "boolean" },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paymentGatewayMode", "checkoutEnabled", "allowInternalTestSubscriptions", "updatedByUid", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles and studio defaults."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator access records managed strictly by the Platform Owner."
+    },
+    "/owners/{userId}": {
+      "schema": { "$ref": "#/entities/OwnerRecord" },
+      "description": "Trusted Platform Owner access records separate from ordinary admins."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/AlbumProject" },
+      "description": "Private photobook projects owned by individual users."
+    },
+    "/projects/{projectId}/pages/{pageId}": {
+      "schema": { "$ref": "#/entities/AlbumPage" },
+      "description": "Ordered editable pages belonging to a parent photobook project."
+    },
+    "/templates/{templateId}": {
+      "schema": { "$ref": "#/entities/CustomTemplate" },
+      "description": "Custom and admin-managed reusable photobook templates."
+    },
+    "/mediaAssets/{assetId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "User image library metadata referencing Firebase Storage objects."
+    },
+    "/mediaFolders/{folderId}": {
+      "schema": { "$ref": "#/entities/MediaFolder" },
+      "description": "Private user-defined image folders."
+    },
+    "/mediaCollections/{collectionId}": {
+      "schema": { "$ref": "#/entities/MediaCollection" },
+      "description": "Private user-defined virtual image collections."
+    },
+    "/exportJobs/{jobId}": {
+      "schema": { "$ref": "#/entities/ExportJob" },
+      "description": "User PDF export history and print specifications."
+    },
+    "/appSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Global application publishing defaults managed by administrators."
+    },
+    "/subscriptionPlans/{planId}": {
+      "schema": { "$ref": "#/entities/SubscriptionPlan" },
+      "description": "Owner-configurable subscription plan catalog."
+    },
+    "/priceVersions/{versionId}": {
+      "schema": { "$ref": "#/entities/PlanPriceVersion" },
+      "description": "Immutable historical pricing and quota snapshots for safe price versioning."
+    },
+    "/payPerExportProducts/{productId}": {
+      "schema": { "$ref": "#/entities/PayPerExportProduct" },
+      "description": "Owner-configurable pay-per-export one-time products."
+    },
+    "/userSubscriptions/{userId}": {
+      "schema": { "$ref": "#/entities/UserSubscription" },
+      "description": "Read-only for user; mutated strictly by verified server/owner processes."
+    },
+    "/entitlementOverrides/{userId}": {
+      "schema": { "$ref": "#/entities/EntitlementOverride" },
+      "description": "Owner-managed per-customer entitlement overrides; read-only for customer."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/TransactionRecord" },
+      "description": "Payment gateway transaction ledger; read-only for owner."
+    },
+    "/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/InvoiceRecord" },
+      "description": "Paid billing invoices; read-only for owner."
+    },
+    "/userEntitlements/{entitlementId}": {
+      "schema": { "$ref": "#/entities/UserEntitlement" },
+      "description": "One-time pay-per-export passes; read-only for owner."
+    },
+    "/usageRecords/{userId}": {
+      "schema": { "$ref": "#/entities/UsageRecord" },
+      "description": "Server-maintained usage and quota counters; read-only for owner."
+    },
+    "/aiCreditTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/AiCreditTransaction" },
+      "description": "AI credit ledger; read-only for owner."
+    },
+    "/studioProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/StudioBrandingProfile" },
+      "description": "Creator and Studio photographer branding settings."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationRecord" },
+      "description": "User in-app billing, payment, and quota alerts."
+    },
+    "/adminAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable administrator and owner audit trail."
+    },
+    "/systemSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSettings" },
+      "description": "Owner-managed global platform settings including Payment Gateway HOLD Mode."
+    }
+  }
+}
