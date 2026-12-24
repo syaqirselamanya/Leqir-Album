@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import type { NextFunction, Request, Response } from 'express';
 import type { PlatformRole } from '../src/types/commerce';
+import { BOOTSTRAPPED_OWNER_EMAIL } from '../src/features/commerce/planDefaults';
 
 const GOOGLE_FIREBASE_CERTS_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
@@ -13,7 +14,7 @@ const GOOGLE_FIREBASE_CERTS_URL =
  * or Firebase Auth custom claims ({ role: 'owner' } / { owner: true }).
  * Users can NEVER self-promote to Owner or Admin from the frontend.
  */
-export const BOOTSTRAPPED_OWNER_EMAIL = 'stagsyaqir@gmail.com';
+export { BOOTSTRAPPED_OWNER_EMAIL };
 export const BOOTSTRAPPED_ADMIN_EMAIL = BOOTSTRAPPED_OWNER_EMAIL;
 
 export interface VerifiedFirebaseUser {

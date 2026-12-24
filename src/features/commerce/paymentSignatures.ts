@@ -1,4 +1,4 @@
-import crypto from 'crypto';
+import crypto from 'node:crypto';
 import type { PaymentStatus } from '../../types/commerce';
 
 export function rmToSen(rm: number): number {

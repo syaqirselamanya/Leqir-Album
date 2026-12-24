@@ -7,6 +7,7 @@ import type {
 
 export const MALAYSIA_TIMEZONE = 'Asia/Kuala_Lumpur';
 export const DEFAULT_CURRENCY = 'MYR' as const;
+export const BOOTSTRAPPED_OWNER_EMAIL = 'stagsyaqir@gmail.com';
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;

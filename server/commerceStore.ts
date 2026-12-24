@@ -1,6 +1,5 @@
-import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
+import fs from 'node:fs';
+import path from 'node:path';
 import type {
   AccountStatus,
   AdminAnalyticsSummary,
@@ -54,8 +53,19 @@ import {
   getEffectivePlanPriceSen,
   getMalaysiaPeriodKey,
 } from '../src/features/commerce/entitlementEngine';
-import { canTransitionTransactionStatus } from '../src/features/commerce/paymentSignatures';
-import { BOOTSTRAPPED_OWNER_EMAIL } from './firebaseTokenVerifier';
+import type { PaymentStatus } from '../src/types/commerce';
+import { BOOTSTRAPPED_OWNER_EMAIL } from '../src/features/commerce/planDefaults';
+
+function canTransitionTransactionStatus(from: PaymentStatus, to: PaymentStatus): boolean {
+  if (from === to) return false;
+  if (from === 'pending') {
+    return to === 'verified' || to === 'failed' || to === 'cancelled';
+  }
+  if (from === 'verified') {
+    return to === 'refunded';
+  }
+  return false;
+}
 
 export interface StoredCommercialUser {
   uid: string;
@@ -95,8 +105,20 @@ interface CommerceStoreState {
   invoiceCounter: number;
 }
 
+export type { CommerceStoreState };
+
+function randomHex(byteCount: number): string {
+  const bytes = new Uint8Array(byteCount);
+  globalThis.crypto.getRandomValues(bytes);
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    out += bytes[i].toString(16).padStart(2, '0');
+  }
+  return out;
+}
+
 function makeId(prefix: string): string {
-  return `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
+  return `${prefix}_${randomHex(6)}`;
 }
 
 function createInitialState(): CommerceStoreState {
@@ -254,22 +276,36 @@ function normalizeLoadedState(parsed: Partial<CommerceStoreState>): CommerceStor
  * Optional server-side transactional email hook.
  * Dispatches only if EMAIL_WEBHOOK_URL is explicitly configured on the server; never fakes delivery.
  */
+function readEnv(key: string): string {
+  try {
+    if (typeof process !== 'undefined' && process.env) {
+      return process.env[key] || '';
+    }
+  } catch {
+    // Non-Node runtime
+  }
+  return '';
+}
+
+function isCloudflareWorkerRuntime(): boolean {
+  return typeof (globalThis as Record<string, unknown>).WebSocketPair !== 'undefined';
+}
+
 async function dispatchEmailHookIfConfigured(payload: {
   to: string;
   subject: string;
   category: NotificationCategory;
   body: string;
 }): Promise<void> {
-  const hookUrl = process.env.EMAIL_WEBHOOK_URL?.trim();
+  const hookUrl = readEnv('EMAIL_WEBHOOK_URL').trim();
   if (!hookUrl) return;
   try {
+    const hookSecret = readEnv('EMAIL_WEBHOOK_SECRET');
     await fetch(hookUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(process.env.EMAIL_WEBHOOK_SECRET
-          ? { 'X-Webhook-Secret': process.env.EMAIL_WEBHOOK_SECRET }
-          : {}),
+        ...(hookSecret ? { 'X-Webhook-Secret': hookSecret } : {}),
       },
       body: JSON.stringify(payload),
     });
@@ -278,19 +314,52 @@ async function dispatchEmailHookIfConfigured(payload: {
   }
 }
 
+export interface CommerceStoreOptions {
+  initialState?: Partial<CommerceStoreState> | null;
+  onSave?: (state: CommerceStoreState) => void;
+  envOwnerEmails?: string[];
+  envOwnerUids?: string[];
+}
+
 /**
- * Server-authoritative commercial state store with atomic JSON persistence.
- * Pass `persistFilePath: null` for isolated in-memory unit/integration tests.
+ * Server-authoritative commercial state store with pluggable persistence:
+ * - Node.js: atomic JSON persistence on disk
+ * - Cloudflare Workers Durable Objects: synchronous SQLite persistence via `options.onSave`
+ * - Unit tests: isolated in-memory (`persistFilePath: null`)
  */
 export class CommerceStore {
   private state: CommerceStoreState;
   private persistFilePath: string | null;
+  private onSaveHook?: (state: CommerceStoreState) => void;
+  private extraEnvOwnerEmails: string[];
+  private extraEnvOwnerUids: string[];
 
   constructor(
-    persistFilePath: string | null = path.resolve(process.cwd(), '.data/leqir-commerce-store.json')
+    persistFilePath: string | null = isCloudflareWorkerRuntime()
+      ? null
+      : path.resolve(process.cwd(), '.data/leqir-commerce-store.json'),
+    options?: CommerceStoreOptions
   ) {
     this.persistFilePath = persistFilePath;
-    this.state = this.loadFromDisk();
+    this.onSaveHook = options?.onSave;
+    this.extraEnvOwnerEmails = (options?.envOwnerEmails ?? [])
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
+    this.extraEnvOwnerUids = (options?.envOwnerUids ?? []).map((u) => u.trim()).filter(Boolean);
+
+    if (options?.initialState) {
+      this.state = normalizeLoadedState(options.initialState);
+    } else {
+      this.state = this.loadFromDisk();
+    }
+  }
+
+  exportState(): CommerceStoreState {
+    return this.state;
+  }
+
+  hydrateState(parsed: Partial<CommerceStoreState>): void {
+    this.state = normalizeLoadedState(parsed);
   }
 
   private loadFromDisk(): CommerceStoreState {
@@ -317,7 +386,8 @@ export class CommerceStore {
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
-      const tmpPath = `${this.persistFilePath}.${process.pid}.tmp`;
+      const pid = typeof process !== 'undefined' && process.pid ? process.pid : 1;
+      const tmpPath = `${this.persistFilePath}.${pid}.tmp`;
       fs.writeFileSync(tmpPath, JSON.stringify(state, null, 2), 'utf8');
       fs.renameSync(tmpPath, this.persistFilePath);
     } catch (err) {
@@ -326,6 +396,10 @@ export class CommerceStore {
   }
 
   private save(): void {
+    if (this.onSaveHook) {
+      this.onSaveHook(this.state);
+      return;
+    }
     this.writeStateToDisk(this.state);
   }
 
@@ -345,17 +419,19 @@ export class CommerceStore {
     const cleanEmail = (email || this.state.users[uid]?.email || '').toLowerCase();
     const envOwnerEmails = new Set<string>([
       BOOTSTRAPPED_OWNER_EMAIL.toLowerCase(),
-      ...(process.env.OWNER_EMAILS || '')
+      ...this.extraEnvOwnerEmails,
+      ...readEnv('OWNER_EMAILS')
         .split(',')
         .map((e) => e.trim().toLowerCase())
         .filter(Boolean),
     ]);
-    const envOwnerUids = new Set<string>(
-      (process.env.OWNER_UIDS || '')
+    const envOwnerUids = new Set<string>([
+      ...this.extraEnvOwnerUids,
+      ...readEnv('OWNER_UIDS')
         .split(',')
         .map((u) => u.trim())
-        .filter(Boolean)
-    );
+        .filter(Boolean),
+    ]);
     if (
       this.state.ownerUids.includes(uid) ||
       envOwnerUids.has(uid) ||
@@ -2482,7 +2558,7 @@ export class CommerceStore {
     const ledgerEntry: AiCreditTransactionRecord = {
       id: makeId('aic'),
       uid: params.targetUid,
-      idempotencyKey: `owner_adj_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+      idempotencyKey: `owner_adj_${Date.now()}_${randomHex(3)}`,
       action: 'owner_adjust',
       deltaCredits: delta,
       balanceAfter: nextEnt.aiCreditsRemaining,
