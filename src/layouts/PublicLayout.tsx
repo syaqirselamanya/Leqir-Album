@@ -7,12 +7,11 @@ const NAV_LINKS = [
   { to: '/collections', label: 'Collections' },
   { to: '/templates', label: 'Templates' },
   { to: '/features', label: 'Features' },
-  { to: '/pricing', label: 'Pricing' },
   { to: '/about', label: 'About' },
 ];
 
 export function PublicLayout() {
-  const { user, isAdmin } = useAuth();
+  const { user } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
@@ -140,8 +139,8 @@ export function PublicLayout() {
                   </Link>
                 </li>
                 <li>
-                  <Link to="/pricing" className="hover:text-[#292826] transition-colors">
-                    Publishing Plans
+                  <Link to="/editor/demo" className="hover:text-[#292826] transition-colors">
+                    Studio Demo
                   </Link>
                 </li>
               </ul>
@@ -193,20 +192,6 @@ export function PublicLayout() {
                     Create New Album
                   </Link>
                 </li>
-                {isAdmin && (
-                  <>
-                    <li>
-                      <Link to="/owner" className="hover:text-[#292826] transition-colors">
-                        Owner Control Center
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/admin" className="hover:text-[#292826] transition-colors">
-                        Admin Console
-                      </Link>
-                    </li>
-                  </>
-                )}
               </ul>
             </div>
           </div>

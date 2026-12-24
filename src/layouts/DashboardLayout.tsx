@@ -1,10 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
-  Bell,
   BookOpen,
-  CreditCard,
-  Crown,
   FileDown,
   FolderOpen,
   Images,
@@ -15,11 +12,9 @@ import {
   Palette,
   Plus,
   Settings,
-  Shield,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useCommerceStore } from '../store/commerceStore';
 
 const SIDEBAR_LINKS = [
   { to: '/dashboard', label: 'Overview', icon: LayoutGrid, end: true },
@@ -28,37 +23,16 @@ const SIDEBAR_LINKS = [
   { to: '/dashboard/templates', label: 'My Templates', icon: LayoutTemplate, end: false },
   { to: '/dashboard/library', label: 'Image Library', icon: Images, end: false },
   { to: '/dashboard/exports', label: 'Export History', icon: FileDown, end: false },
-  { to: '/dashboard/billing', label: 'Billing & Plans', icon: CreditCard, end: false },
   { to: '/dashboard/branding', label: 'Studio Branding', icon: Palette, end: false },
-  { to: '/dashboard/notifications', label: 'Notifications', icon: Bell, end: false },
   { to: '/dashboard/settings', label: 'Account Settings', icon: Settings, end: false },
 ];
 
 export function DashboardLayout() {
-  const { user, profile, isAdmin, signOut } = useAuth();
-  const { me, error: commerceError, fetchCommerceMe, fetchPublicCatalog, clearSession } =
-    useCommerceStore();
+  const { user, profile, signOut } = useAuth();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  useEffect(() => {
-    void fetchPublicCatalog();
-  }, [fetchPublicCatalog]);
-
-  useEffect(() => {
-    if (!user) {
-      clearSession();
-      return;
-    }
-    void fetchCommerceMe(profile?.plan ?? null);
-  }, [user, profile?.plan, fetchCommerceMe, clearSession]);
-
-  const unreadCount = Array.isArray(me?.notifications)
-    ? me.notifications.filter((n) => !n.read).length
-    : 0;
-
   const handleSignOut = async () => {
-    clearSession();
     await signOut();
     navigate('/');
   };
@@ -85,7 +59,6 @@ export function DashboardLayout() {
       <nav aria-label="Studio navigation" className="flex-1 px-4 py-5 space-y-1 overflow-y-auto">
         {SIDEBAR_LINKS.map((item) => {
           const Icon = item.icon;
-          const isNotif = item.to === '/dashboard/notifications';
           return (
             <NavLink
               key={item.to}
@@ -93,90 +66,29 @@ export function DashboardLayout() {
               end={item.end}
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) =>
-                `flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm transition-colors ${
+                `flex items-center gap-3 px-3.5 py-2.5 text-sm transition-colors ${
                   isActive
                     ? 'bg-[#292826] text-white'
                     : 'text-[#66615A] hover:text-[#292826] hover:bg-[#E8E0D6]/50'
                 }`
               }
             >
-              <span className="flex items-center gap-3 min-w-0">
-                <Icon className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-                <span className="truncate">{item.label}</span>
-              </span>
-              {isNotif && unreadCount > 0 && (
-                <span className="font-mono text-[11px] tabular-nums">{unreadCount}</span>
-              )}
+              <Icon className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+              <span className="truncate">{item.label}</span>
             </NavLink>
           );
         })}
-
-        {(me?.user.isOwner || isAdmin) && (
-          <div className="pt-4 mt-4 border-t border-[#E8E0D6] space-y-1">
-            {(me ? me.user.isOwner : isAdmin) && (
-              <NavLink
-                to="/owner"
-                onClick={() => setSidebarOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 px-3.5 py-2.5 text-sm transition-colors ${
-                    isActive
-                      ? 'bg-[#292826] text-white'
-                      : 'text-[#8B7355] hover:text-[#292826] hover:bg-[#F5EFE6]'
-                  }`
-                }
-              >
-                <Crown className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-                <span className="truncate font-medium">Owner Control Center</span>
-              </NavLink>
-            )}
-            {isAdmin && (
-              <NavLink
-                to="/admin"
-                onClick={() => setSidebarOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 px-3.5 py-2.5 text-sm transition-colors ${
-                    isActive
-                      ? 'bg-[#292826] text-white'
-                      : 'text-[#66615A] hover:text-[#292826] hover:bg-[#E8E0D6]/50'
-                  }`
-                }
-              >
-                <Shield className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-                <span className="truncate">Admin Console</span>
-              </NavLink>
-            )}
-          </div>
-        )}
       </nav>
 
       <div className="p-5 border-t border-[#E8E0D6] bg-[#F7F4EF]">
         <div className="mb-3">
           <p className="text-sm font-medium text-[#292826] truncate">
-            {profile?.displayName || user?.displayName || 'Studio Member'}
+            {profile?.displayName || user?.displayName || 'Studio Owner'}
           </p>
           <p className="text-xs text-[#66615A] truncate">{user?.email}</p>
           <div className="mt-2 pt-2 border-t border-[#E8E0D6] flex items-center justify-between text-[11px]">
-            {me ? (
-              <>
-                <span className="text-[#292826] font-medium">
-                  {me.entitlements.effectivePlanName} Plan
-                </span>
-                <span className="font-mono tabular-nums text-[#66615A]">
-                  {me.entitlements.aiCreditsRemaining} AI cr
-                </span>
-              </>
-            ) : commerceError ? (
-              <button
-                type="button"
-                onClick={() => void fetchCommerceMe(profile?.plan ?? null)}
-                className="text-[#8F352E] underline underline-offset-2 text-left cursor-pointer"
-                title={commerceError}
-              >
-                Session sync failed — Retry
-              </button>
-            ) : (
-              <span className="text-[#66615A]">Loading plan…</span>
-            )}
+            <span className="text-[#292826] font-medium">Personal Studio</span>
+            <span className="font-mono text-[#66615A]">All Unlocked</span>
           </div>
         </div>
         <div className="flex items-center justify-between gap-2">

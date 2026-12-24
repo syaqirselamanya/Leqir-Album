@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowUpRight, Copy, Plus, Trash2 } from 'lucide-react';
+import { Copy, Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import {
   createAlbumProject,
@@ -13,20 +13,22 @@ import {
 import type { AlbumProject, ExportJob } from '../../types/album';
 import { formatPhysicalDimensions } from '../../utils/albumGeometry';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { useCommerceStore } from '../../store/commerceStore';
-import {
-  formatMalaysiaDateTime,
-  formatMyr,
-  formatStorageBytes,
-} from '../../features/commerce/entitlementEngine';
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 MB';
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`;
+  return `${mb.toFixed(1)} MB`;
+}
 
 export function DashboardOverviewPage() {
   const { user, profile } = useAuth();
-  const { me, syncUsage } = useCommerceStore();
   const navigate = useNavigate();
 
   const [projects, setProjects] = useState<AlbumProject[]>([]);
   const [exports, setExports] = useState<ExportJob[]>([]);
+  const [photoCount, setPhotoCount] = useState(0);
+  const [storageBytes, setStorageBytes] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -44,20 +46,15 @@ export function DashboardOverviewPage() {
       ]);
       setProjects(projList);
       setExports(exportList);
-
-      const activeProjectsCount = projList.filter((p) => p.status !== 'archived').length;
-      const storedFilesCount = assets.filter((a) => !a.isTrashed).length;
-      const storageBytesUsed = assets
-        .filter((a) => !a.isTrashed)
-        .reduce((sum, a) => sum + (a.fileSizeBytes || 0), 0);
-
-      void syncUsage({ activeProjectsCount, storedFilesCount, storageBytesUsed });
+      const activeAssets = assets.filter((a) => !a.isTrashed);
+      setPhotoCount(activeAssets.length);
+      setStorageBytes(activeAssets.reduce((sum, a) => sum + (a.fileSizeBytes || 0), 0));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load dashboard data.');
     } finally {
       setLoading(false);
     }
-  }, [user, syncUsage]);
+  }, [user]);
 
   useEffect(() => {
     void loadData();
@@ -121,26 +118,21 @@ export function DashboardOverviewPage() {
     }
   };
 
-  const ent = me?.entitlements;
-  const sub = me?.subscription;
-  const latestInvoice = me?.invoices[0] ?? null;
-
   return (
     <div>
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 pb-8 mb-8 border-b border-[#E8E0D6]">
         <div>
-          <p className="text-xs tracking-[0.18em] text-[#66615A] mb-2">Studio Overview</p>
+          <p className="text-xs tracking-[0.18em] text-[#66615A] mb-2">Personal Studio Overview</p>
           <h1 className="font-serif text-4xl font-normal text-[#292826]">
-            Welcome back, {profile?.displayName?.split(' ')[0] || 'Photographer'}
+            Welcome back, {profile?.displayName?.split(' ')[0] || 'Syaqir'}
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
           <Link
-            to="/dashboard/billing"
-            className="inline-flex items-center gap-1.5 px-4 py-3 border border-[#292826]/25 text-xs text-[#292826] hover:border-[#292826] transition-colors whitespace-nowrap"
+            to="/dashboard/branding"
+            className="px-4 py-3 border border-[#292826]/25 text-xs text-[#292826] hover:border-[#292826] transition-colors whitespace-nowrap"
           >
-            <span>Manage Plan & Credits</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
+            Studio Branding
           </Link>
           <Link
             to="/dashboard/new"
@@ -158,140 +150,25 @@ export function DashboardOverviewPage() {
         </div>
       )}
 
-      {/* Commercial Plan & Live Server-Verified Usage Meters */}
-      {ent && (
-        <section className="bg-white border border-[#E8E0D6] p-6 md:p-8 mb-10">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 mb-6 border-b border-[#E8E0D6]">
-            <div>
-              <p className="text-[11px] uppercase tracking-[0.16em] text-[#66615A] mb-1">
-                Active Subscription · Server Verified
-              </p>
-              <div className="flex flex-wrap items-baseline gap-3">
-                <h2 className="font-serif text-3xl text-[#292826]">{ent.effectivePlanName} Plan</h2>
-                <span className="font-mono text-xs uppercase text-[#66615A]">
-                  Status: {ent.subscriptionStatus}
-                </span>
-                {sub?.currentPeriodEnd && (
-                  <span className="text-xs text-[#66615A]">
-                    · Renews/Ends {formatMalaysiaDateTime(sub.currentPeriodEnd)}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              {ent.features.studioBranding && (
-                <Link
-                  to="/dashboard/branding"
-                  className="px-4 py-2 border border-[#E8E0D6] text-xs text-[#292826] hover:border-[#292826]"
-                >
-                  Studio Branding
-                </Link>
-              )}
-              <Link
-                to="/dashboard/billing"
-                className="px-4 py-2 bg-[#292826] text-white text-xs hover:bg-[#3f3d3a]"
-              >
-                {ent.isPaidPlan ? 'Billing & Passes' : 'Upgrade Plan'}
-              </Link>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {/* Active Projects Quota */}
-            <div>
-              <div className="flex items-baseline justify-between text-xs mb-2">
-                <span className="text-[#66615A]">Active Albums</span>
-                <span className="font-mono tabular-nums text-[#292826]">
-                  {ent.usage.activeProjectsCount} /{' '}
-                  {ent.quotas.maxActiveProjects === -1 ? '∞' : ent.quotas.maxActiveProjects}
-                </span>
-              </div>
-              <div className="h-1.5 bg-[#E8E0D6]">
-                <div
-                  className={`h-full ${
-                    ent.usage.projectsPercent >= 90 ? 'bg-[#8F352E]' : 'bg-[#292826]'
-                  }`}
-                  style={{ width: `${Math.min(100, ent.usage.projectsPercent)}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Storage Quota */}
-            <div>
-              <div className="flex items-baseline justify-between text-xs mb-2">
-                <span className="text-[#66615A]">Cloud Storage</span>
-                <span className="font-mono tabular-nums text-[#292826]">
-                  {formatStorageBytes(ent.usage.storageBytesUsed)} /{' '}
-                  {formatStorageBytes(ent.quotas.maxStorageBytes)}
-                </span>
-              </div>
-              <div className="h-1.5 bg-[#E8E0D6]">
-                <div
-                  className={`h-full ${
-                    ent.usage.storagePercent >= 85 ? 'bg-[#8F352E]' : 'bg-[#292826]'
-                  }`}
-                  style={{ width: `${Math.min(100, ent.usage.storagePercent)}%` }}
-                />
-              </div>
-            </div>
-
-            {/* AI Credits Balance */}
-            <div>
-              <div className="flex items-baseline justify-between text-xs mb-2">
-                <span className="text-[#66615A]">AI Assistant Credits</span>
-                <span className="font-mono tabular-nums text-[#292826]">
-                  {ent.aiCreditsRemaining} / {ent.aiCreditsTotalPool} left
-                </span>
-              </div>
-              <div className="h-1.5 bg-[#E8E0D6]">
-                <div
-                  className="h-full bg-[#8B7355]"
-                  style={{
-                    width: `${
-                      ent.aiCreditsTotalPool > 0
-                        ? Math.min(100, Math.round((ent.aiCreditsRemaining / ent.aiCreditsTotalPool) * 100))
-                        : 0
-                    }%`,
-                  }}
-                />
-              </div>
-            </div>
-
-            {/* PDF Exports & Passes */}
-            <div>
-              <div className="flex items-baseline justify-between text-xs mb-2">
-                <span className="text-[#66615A]">PDF Exports (This Month)</span>
-                <span className="font-mono tabular-nums text-[#292826]">
-                  {ent.usage.pdfExportsThisPeriod} /{' '}
-                  {ent.quotas.monthlyPdfExports === -1 ? '∞' : ent.quotas.monthlyPdfExports}
-                </span>
-              </div>
-              <p className="text-[11px] text-[#66615A]">
-                {ent.features.highResPrintPdf300Dpi
-                  ? '300 DPI Print PDF Unlocked'
-                  : ent.availableHighResExportPasses > 0
-                  ? `${ent.availableHighResExportPasses} Print Pass(es) Ready`
-                  : ent.features.watermarkFreeDigitalPdf
-                  ? 'Digital PDF Unlocked'
-                  : 'Free Proof (Watermarked)'}
-              </p>
-            </div>
-          </div>
-
-          {latestInvoice && (
-            <div className="mt-6 pt-4 border-t border-[#E8E0D6] flex flex-wrap items-center justify-between gap-2 text-xs text-[#66615A]">
-              <span>
-                Latest Invoice: <strong className="text-[#292826]">{latestInvoice.invoiceNumber}</strong>{' '}
-                · {latestInvoice.description} · {formatMyr(latestInvoice.amountSen)}
-              </span>
-              <Link to="/dashboard/billing" className="text-[#292826] underline underline-offset-4">
-                View Billing & Invoices
-              </Link>
-            </div>
-          )}
-        </section>
-      )}
+      {/* Personal Studio Summary Strip */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
+        <div className="bg-white border border-[#E8E0D6] p-5">
+          <p className="text-[11px] uppercase tracking-[0.14em] text-[#66615A] mb-1">Albums</p>
+          <p className="font-serif text-3xl text-[#292826]">{projects.length}</p>
+        </div>
+        <div className="bg-white border border-[#E8E0D6] p-5">
+          <p className="text-[11px] uppercase tracking-[0.14em] text-[#66615A] mb-1">Library Photos</p>
+          <p className="font-serif text-3xl text-[#292826]">{photoCount}</p>
+        </div>
+        <div className="bg-white border border-[#E8E0D6] p-5">
+          <p className="text-[11px] uppercase tracking-[0.14em] text-[#66615A] mb-1">Storage Used</p>
+          <p className="font-serif text-3xl text-[#292826]">{formatBytes(storageBytes)}</p>
+        </div>
+        <div className="bg-white border border-[#E8E0D6] p-5">
+          <p className="text-[11px] uppercase tracking-[0.14em] text-[#66615A] mb-1">PDF Exports</p>
+          <p className="font-serif text-3xl text-[#292826]">{exports.length}</p>
+        </div>
+      </section>
 
       {/* Recent Projects Section */}
       <div className="flex items-center justify-between gap-4 mb-6">
@@ -314,8 +191,8 @@ export function DashboardOverviewPage() {
         <div className="bg-white border border-[#E8E0D6] p-12 md:p-16 text-center">
           <p className="font-serif text-3xl text-[#292826] mb-3">Your publishing shelf is empty</p>
           <p className="text-sm text-[#66615A] max-w-md mx-auto leading-relaxed mb-8">
-            Begin a fresh photobook with your exact physical dimensions, or generate a clearly
-            marked sample monograph to explore the structured page model.
+            Begin a fresh photobook with your exact physical dimensions, or generate a sample
+            monograph to explore the structured page editor.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-4">
             <Link

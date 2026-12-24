@@ -1,17 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, Eye, Sparkles } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import {
   createAlbumProject,
   listUserCustomTemplates,
-  listUserProjects,
 } from '../../services/firestoreService';
-import {
-  authorizeProjectCreationOnServer,
-  CommerceApiError,
-} from '../../services/commerceApiClient';
-import { useCommerceStore } from '../../store/commerceStore';
 import {
   ALBUM_CATEGORIES,
   type AlbumCategory,
@@ -60,7 +54,6 @@ export function CreateAlbumPage() {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [quotaBlocked, setQuotaBlocked] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const [personalTemplates, setPersonalTemplates] = useState<CustomTemplateRecord[]>([]);
@@ -218,22 +211,7 @@ export function CreateAlbumPage() {
     }
     setSubmitting(true);
     setSubmitError(null);
-    setQuotaBlocked(false);
     try {
-      // Server-side quota enforcement before creating a new album project
-      const existingProjects = await listUserProjects(user.uid);
-      const activeCount = existingProjects.filter((p) => p.status !== 'archived').length;
-      try {
-        await authorizeProjectCreationOnServer(activeCount);
-      } catch (quotaErr) {
-        if (quotaErr instanceof CommerceApiError) {
-          setQuotaBlocked(true);
-          setSubmitError(quotaErr.message);
-          return;
-        }
-        throw quotaErr;
-      }
-
       const personalPayload =
         draft.designMethod === 'template' && templateSourceTab === 'personal' && selectedPersonalTemplate
           ? parsePersonalTemplatePayload(selectedPersonalTemplate.pagesJson)
@@ -242,7 +220,6 @@ export function CreateAlbumPage() {
       const created = await createAlbumProject(user.uid, draft, {
         personalTemplate: personalPayload,
       });
-      void useCommerceStore.getState().syncUsage({ activeProjectsCount: activeCount + 1 });
       navigate(`/editor/${created.id}`);
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Unable to create album project.');
@@ -289,16 +266,8 @@ export function CreateAlbumPage() {
       </ol>
 
       {submitError && (
-        <div role="alert" className="mb-6 p-4 bg-white border border-[#8F352E]/40 text-sm text-[#8F352E] flex flex-wrap items-center justify-between gap-4">
+        <div role="alert" className="mb-6 p-4 bg-white border border-[#8F352E]/40 text-sm text-[#8F352E]">
           <span>{submitError}</span>
-          {quotaBlocked && (
-            <Link
-              to="/dashboard/billing"
-              className="px-4 py-2 bg-[#292826] text-white text-xs hover:bg-[#3f3d3a] whitespace-nowrap"
-            >
-              Upgrade Plan
-            </Link>
-          )}
         </div>
       )}
 

@@ -1,4 +1,3 @@
-import crypto from 'crypto';
 import { Router, type Request, type Response } from 'express';
 import { ThinkingLevel, Type } from '@google/genai';
 import type { AiCreditActionType } from '../src/types/commerce';
@@ -9,16 +8,12 @@ import {
   isGeminiConfigured,
   normalizeGeminiError,
 } from './aiClient';
-import { commerceStore } from './commerceStore';
 import { createAuthMiddleware } from './firebaseTokenVerifier';
 import { createRateLimiter } from './rateLimiter';
 
 export const aiRouter = Router();
 
-const { optionalFirebaseAuth } = createAuthMiddleware(
-  () => commerceStore.getAdminUids(),
-  () => commerceStore.getOwnerUids()
-);
+const { optionalFirebaseAuth } = createAuthMiddleware();
 
 // Apply optional Firebase auth & sliding-window rate limiting to all AI endpoints
 aiRouter.use(optionalFirebaseAuth);
@@ -61,67 +56,15 @@ function sendAiError(res: Response, err: unknown) {
 }
 
 /**
- * Reserves AI credits for authenticated users before invoking Gemini, commits on success,
- * and AUTOMATICALLY REFUNDS if Gemini fails or throws. Uses X-Idempotency-Key to block duplicate deductions.
- * Unauthenticated /editor/demo exploration remains rate-limited so demo previews stay functional.
+ * Executes an AI Assistant request in personal solo studio mode (unlimited, no credit deductions).
  */
 async function executeWithAiCredits<T>(
-  req: Request,
-  action: AiCreditActionType,
+  _req: Request,
+  _action: AiCreditActionType,
   fn: () => Promise<T>
 ): Promise<{ result: T; creditMeta: { cost: number; remaining: number | null } }> {
-  const auth = req.authUser;
-  if (!auth) {
-    const result = await fn();
-    return { result, creditMeta: { cost: 0, remaining: null } };
-  }
-
-  commerceStore.ensureUserInitialized({
-    uid: auth.uid,
-    email: auth.email,
-    displayName: auth.displayName,
-  });
-
-  const rawKey = req.headers['x-idempotency-key'];
-  const idempotencyKey =
-    typeof rawKey === 'string' && rawKey.trim()
-      ? rawKey.trim().slice(0, 128)
-      : `ai_${action}_${crypto.randomBytes(8).toString('hex')}`;
-
-  const reservation = commerceStore.reserveAiCredits({
-    uid: auth.uid,
-    action,
-    idempotencyKey,
-  });
-
-  if (!reservation.allowed) {
-    throw new AiServiceError(
-      reservation.quotaError?.code || 'AI_CREDITS_INSUFFICIENT',
-      402,
-      reservation.quotaError?.message ||
-        'Insufficient AI Assistant credits. Please upgrade your plan or top up an AI Credits pack.'
-    );
-  }
-
-  try {
-    const result = await fn();
-    if (reservation.reservationId) {
-      commerceStore.commitAiCredits(auth.uid, reservation.reservationId);
-    }
-    return {
-      result,
-      creditMeta: {
-        cost: reservation.cost,
-        remaining: commerceStore.getVerifiedEntitlements(auth.uid).aiCreditsRemaining,
-      },
-    };
-  } catch (err) {
-    if (reservation.reservationId) {
-      const reason = err instanceof Error ? err.message : 'AI request failed';
-      commerceStore.refundAiCredits(auth.uid, reservation.reservationId, reason);
-    }
-    throw err;
-  }
+  const result = await fn();
+  return { result, creditMeta: { cost: 0, remaining: null } };
 }
 
 // ============================================================================

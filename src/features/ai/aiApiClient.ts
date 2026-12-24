@@ -13,7 +13,6 @@ import { getPresetImageSlotProfiles } from './layoutRecommender';
 import type { AlbumDimensions } from '../../types/album';
 
 import { auth } from '../../lib/firebase';
-import { useCommerceStore } from '../../store/commerceStore';
 
 export class AiApiClientError extends Error {
   code: string;
@@ -45,12 +44,6 @@ async function buildAiRequestHeaders(actionKey: string): Promise<Record<string, 
   return headers;
 }
 
-function syncRemainingCreditsIfPresent(payload: Record<string, unknown>) {
-  if (typeof payload.creditsRemaining === 'number') {
-    void useCommerceStore.getState().fetchCommerceMe();
-  }
-}
-
 async function parseJsonResponse<T>(res: Response): Promise<T> {
   let payload: Record<string, unknown> = {};
   try {
@@ -73,7 +66,6 @@ async function parseJsonResponse<T>(res: Response): Promise<T> {
     );
   }
 
-  syncRemainingCreditsIfPresent(payload);
   return payload as T;
 }
 

@@ -48,18 +48,13 @@ export function AuthPage() {
       {/* Right Authentication Column */}
       <div className="lg:col-span-6 flex items-center justify-center px-6 py-16 bg-[#F7F4EF]">
         <div className="max-w-md w-full bg-white border border-[#E8E0D6] p-8 md:p-12">
-          <p className="text-xs tracking-[0.18em] text-[#66615A] mb-3">
-            {safeNext.startsWith('/owner') ? 'PLATFORM OWNER ACCESS' : 'Studio Access'}
-          </p>
+          <p className="text-xs tracking-[0.18em] text-[#66615A] mb-3">Private Studio Access</p>
           <h1 className="font-serif text-4xl font-normal text-[#292826] mb-3">
-            {safeNext.startsWith('/owner')
-              ? 'Sign in to Owner Control Center'
-              : 'Sign in or create your studio account'}
+            Sign in to your personal studio
           </h1>
           <p className="text-sm text-[#66615A] leading-relaxed mb-8">
-            {safeNext.startsWith('/owner')
-              ? 'Continue with your authorized Owner Google account to manage pricing plans, customer subscriptions, and system settings.'
-              : 'Continue with your Google account to save private album projects, manage templates, and sync drafts securely with Cloud Firestore.'}
+            Continue with your authorized Google account to open your private album projects,
+            templates, image library, and 300 DPI PDF publishing tools.
           </p>
 
           {authError && (
@@ -88,12 +83,11 @@ export function AuthPage() {
 
           <div className="mt-8 pt-6 border-t border-[#E8E0D6] space-y-2 text-xs text-[#66615A] leading-relaxed">
             <p>
-              New photographers are automatically provisioned with a private Personal Edition
-              workspace on first sign-in.
+              All features — unlimited albums, templates, high-resolution 300 DPI PDF exports, and
+              AI Smart Assistant — are unlocked in your private studio.
             </p>
             <p>
-              All projects are strictly private to your authenticated account unless explicitly
-              shared.
+              Access is restricted strictly to the studio owner account.
             </p>
           </div>
 

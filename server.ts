@@ -4,9 +4,6 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { aiRouter } from './server/aiRoutes';
-import { commerceRouter, paymentsRouter } from './server/commerceRoutes';
-import { adminRouter } from './server/adminRoutes';
-import { ownerRouter } from './server/ownerRoutes';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -18,27 +15,13 @@ async function startServer() {
 
   app.set('trust proxy', 1);
 
-  // Strict JSON size cap (12 MB accommodates up to 16 opt-in 512px JPEG thumbnails for Gemini Vision)
+  // AI Smart Album Assistant routes (unlimited for personal solo studio)
   app.use('/api/ai', express.json({ limit: '12mb' }));
   app.use('/api/ai', aiRouter);
 
-  // Commercial SaaS, Payments (currently ON HOLD by default), Admin, and Owner Control Center APIs
-  app.use('/api/commerce', express.json({ limit: '2mb' }));
-  app.use('/api/commerce', commerceRouter);
-
-  app.use('/api/payments', express.json({ limit: '1mb' }));
-  app.use('/api/payments', express.urlencoded({ extended: false, limit: '1mb' }));
-  app.use('/api/payments', paymentsRouter);
-
-  app.use('/api/admin', express.json({ limit: '2mb' }));
-  app.use('/api/admin', adminRouter);
-
-  app.use('/api/owner', express.json({ limit: '2mb' }));
-  app.use('/api/owner', ownerRouter);
-
   // Health check endpoint
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'leqir-album' });
+    res.json({ ok: true, service: 'leqir-album', mode: 'personal-solo' });
   });
 
   if (!isProd) {
@@ -62,7 +45,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`LEQIR ALBUM server running on http://0.0.0.0:${PORT}`);
+    console.log(`LEQIR ALBUM personal studio running on http://0.0.0.0:${PORT}`);
   });
 }
 

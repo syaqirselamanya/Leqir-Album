@@ -375,10 +375,10 @@ export function HomePage() {
               Start a New Album
             </Link>
             <Link
-              to="/pricing"
+              to="/templates"
               className="px-8 py-3.5 border border-[#292826]/30 text-[#292826] text-sm hover:border-[#292826] transition-colors whitespace-nowrap"
             >
-              View Publishing Plans
+              Explore Templates
             </Link>
           </div>
         </div>

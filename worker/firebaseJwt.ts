@@ -1,5 +1,5 @@
 import firebaseAppletConfig from '../firebase-applet-config.json';
-import { BOOTSTRAPPED_OWNER_EMAIL } from '../src/features/commerce/planDefaults';
+import { SOLO_STUDIO_OWNER_EMAIL } from '../src/lib/studioConfig';
 import type { PlatformRole } from '../src/types/commerce';
 
 const GOOGLE_FIREBASE_JWK_URL =
@@ -79,7 +79,7 @@ export function resolveWorkerPlatformRole(params: {
 }): { role: PlatformRole; isOwner: boolean; isAdmin: boolean } {
   const cleanEmail = params.email.trim().toLowerCase();
   const configuredOwnerEmails = parseCsvSet(params.env?.OWNER_EMAILS, true);
-  configuredOwnerEmails.add(BOOTSTRAPPED_OWNER_EMAIL.toLowerCase());
+  configuredOwnerEmails.add(SOLO_STUDIO_OWNER_EMAIL.toLowerCase());
   const configuredOwnerUids = parseCsvSet(params.env?.OWNER_UIDS, false);
 
   const hasOwnerClaim = params.claims?.owner === true || params.claims?.role === 'owner';

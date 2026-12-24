@@ -1,13 +1,11 @@
 import { useEffect, useState, type ChangeEvent } from 'react';
-import { Link } from 'react-router-dom';
-import { CheckCircle2, Lock, Upload } from 'lucide-react';
-import { useCommerceStore } from '../../store/commerceStore';
-import { saveStudioBrandingProfile } from '../../services/commerceApiClient';
+import { CheckCircle2, Upload } from 'lucide-react';
+import {
+  loadSoloStudioBranding,
+  saveSoloStudioBranding,
+} from '../../lib/studioConfig';
 
 export function StudioBrandingPage() {
-  const { me, fetchCommerceMe } = useCommerceStore();
-  const canBrand = Boolean(me?.entitlements.features.studioBranding);
-
   const [studioName, setStudioName] = useState('');
   const [photographerName, setPhotographerName] = useState('');
   const [tagline, setTagline] = useState('');
@@ -17,15 +15,12 @@ export function StudioBrandingPage() {
   const [primaryColor, setPrimaryColor] = useState('#292826');
   const [accentColor, setAccentColor] = useState('#8B7355');
   const [pdfFooterText, setPdfFooterText] = useState('');
-  const [showColophonInPdf, setShowColophonInPdf] = useState(true);
+  const [showColophonInPdf, setShowColophonInPdf] = useState(false);
   const [clientPresentationEnabled, setClientPresentationEnabled] = useState(true);
-
-  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
-    if (!me?.studioBranding) return;
-    const b = me.studioBranding;
+    const b = loadSoloStudioBranding();
     setStudioName(b.studioName);
     setPhotographerName(b.photographerName);
     setTagline(b.tagline);
@@ -37,7 +32,7 @@ export function StudioBrandingPage() {
     setPdfFooterText(b.pdfFooterText);
     setShowColophonInPdf(b.showColophonInPdf);
     setClientPresentationEnabled(b.clientPresentationEnabled);
-  }, [me?.studioBranding]);
+  }, []);
 
   const handleLogoUpload = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -56,11 +51,9 @@ export function StudioBrandingPage() {
     reader.readAsDataURL(file);
   };
 
-  const handleSave = async () => {
-    setSaving(true);
-    setMessage(null);
+  const handleSave = () => {
     try {
-      await saveStudioBrandingProfile({
+      saveSoloStudioBranding({
         studioName,
         photographerName,
         tagline,
@@ -73,60 +66,26 @@ export function StudioBrandingPage() {
         showColophonInPdf,
         clientPresentationEnabled,
       });
-      await fetchCommerceMe();
       setMessage({
         kind: 'success',
-        text: 'Studio branding saved and verified. Your custom colophon will apply automatically on PDF exports.',
+        text: 'Studio branding saved. Your custom colophon will apply automatically on exported PDFs.',
       });
     } catch (err) {
       setMessage({
         kind: 'error',
         text: err instanceof Error ? err.message : 'Unable to save studio branding.',
       });
-    } finally {
-      setSaving(false);
     }
   };
 
   return (
     <div className="max-w-5xl space-y-10">
-      <div className="pb-8 border-b border-[#E8E0D6] flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <p className="text-xs tracking-[0.18em] text-[#66615A] mb-2">
-            Creator & Studio Identity
-          </p>
-          <h1 className="font-serif text-4xl font-normal text-[#292826]">
-            Studio Branding & PDF Colophon
-          </h1>
-        </div>
-        {!canBrand && (
-          <Link
-            to="/dashboard/billing"
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#292826] text-white text-xs hover:bg-[#3f3d3a] self-start sm:self-auto"
-          >
-            <Lock className="w-3.5 h-3.5" />
-            Unlock with Creator or Studio Plan
-          </Link>
-        )}
+      <div className="pb-8 border-b border-[#E8E0D6]">
+        <p className="text-xs tracking-[0.18em] text-[#66615A] mb-2">Personal Studio Identity</p>
+        <h1 className="font-serif text-4xl font-normal text-[#292826]">
+          Studio Branding &amp; PDF Colophon
+        </h1>
       </div>
-
-      {!canBrand && (
-        <div className="p-5 bg-[#FAF6EE] border border-[#8B7355]/40 text-xs text-[#292826] flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="font-medium mb-1">Server-Verified Creator & Studio Feature</p>
-            <p className="text-[#66615A]">
-              Custom studio logos, brand color palettes, editorial PDF colophons, and client
-              presentation headers require an active Creator (RM 39/mo) or Studio (RM 89/mo) plan.
-            </p>
-          </div>
-          <Link
-            to="/dashboard/billing"
-            className="px-4 py-2 bg-[#292826] text-white text-xs whitespace-nowrap"
-          >
-            View Plans
-          </Link>
-        </div>
-      )}
 
       {message && (
         <div
@@ -143,7 +102,6 @@ export function StudioBrandingPage() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Form */}
         <div className="lg:col-span-7 bg-white border border-[#E8E0D6] p-6 md:p-8 space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -153,10 +111,9 @@ export function StudioBrandingPage() {
               <input
                 id="brand-studio"
                 type="text"
-                disabled={!canBrand}
                 value={studioName}
                 onChange={(e) => setStudioName(e.target.value)}
-                className="w-full bg-[#F7F4EF] border border-[#E8E0D6] px-3.5 py-2.5 text-sm text-[#292826] disabled:opacity-60"
+                className="w-full bg-[#F7F4EF] border border-[#E8E0D6] px-3.5 py-2.5 text-sm text-[#292826]"
               />
             </div>
             <div>
@@ -166,10 +123,9 @@ export function StudioBrandingPage() {
               <input
                 id="brand-photographer"
                 type="text"
-                disabled={!canBrand}
                 value={photographerName}
                 onChange={(e) => setPhotographerName(e.target.value)}
-                className="w-full bg-[#F7F4EF] border border-[#E8E0D6] px-3.5 py-2.5 text-sm text-[#292826] disabled:opacity-60"
+                className="w-full bg-[#F7F4EF] border border-[#E8E0D6] px-3.5 py-2.5 text-sm text-[#292826]"
               />
             </div>
           </div>
@@ -181,10 +137,9 @@ export function StudioBrandingPage() {
             <input
               id="brand-tagline"
               type="text"
-              disabled={!canBrand}
               value={tagline}
               onChange={(e) => setTagline(e.target.value)}
-              className="w-full bg-[#F7F4EF] border border-[#E8E0D6] px-3.5 py-2.5 text-sm text-[#292826] disabled:opacity-60"
+              className="w-full bg-[#F7F4EF] border border-[#E8E0D6] px-3.5 py-2.5 text-sm text-[#292826]"
             />
           </div>
 
@@ -196,24 +151,22 @@ export function StudioBrandingPage() {
               <input
                 id="brand-website"
                 type="url"
-                disabled={!canBrand}
                 value={website}
                 onChange={(e) => setWebsite(e.target.value)}
                 placeholder="https://yourstudio.my"
-                className="w-full bg-[#F7F4EF] border border-[#E8E0D6] px-3.5 py-2.5 text-sm text-[#292826] disabled:opacity-60"
+                className="w-full bg-[#F7F4EF] border border-[#E8E0D6] px-3.5 py-2.5 text-sm text-[#292826]"
               />
             </div>
             <div>
               <label htmlFor="brand-email" className="block text-xs text-[#66615A] mb-1.5">
-                Client Contact Email
+                Contact Email
               </label>
               <input
                 id="brand-email"
                 type="email"
-                disabled={!canBrand}
                 value={contactEmail}
                 onChange={(e) => setContactEmail(e.target.value)}
-                className="w-full bg-[#F7F4EF] border border-[#E8E0D6] px-3.5 py-2.5 text-sm text-[#292826] disabled:opacity-60"
+                className="w-full bg-[#F7F4EF] border border-[#E8E0D6] px-3.5 py-2.5 text-sm text-[#292826]"
               />
             </div>
           </div>
@@ -225,11 +178,10 @@ export function StudioBrandingPage() {
             <input
               id="brand-footer"
               type="text"
-              disabled={!canBrand}
               value={pdfFooterText}
               onChange={(e) => setPdfFooterText(e.target.value)}
-              placeholder="Photographed & Curated by Atelier Lumiere Kuala Lumpur"
-              className="w-full bg-[#F7F4EF] border border-[#E8E0D6] px-3.5 py-2.5 text-sm text-[#292826] disabled:opacity-60"
+              placeholder="Photographed & Curated by LEQIR Studio"
+              className="w-full bg-[#F7F4EF] border border-[#E8E0D6] px-3.5 py-2.5 text-sm text-[#292826]"
             />
           </div>
 
@@ -242,7 +194,6 @@ export function StudioBrandingPage() {
                 <input
                   id="brand-primary"
                   type="color"
-                  disabled={!canBrand}
                   value={primaryColor}
                   onChange={(e) => setPrimaryColor(e.target.value)}
                   className="h-9 w-12 border border-[#E8E0D6] bg-white cursor-pointer"
@@ -258,7 +209,6 @@ export function StudioBrandingPage() {
                 <input
                   id="brand-accent"
                   type="color"
-                  disabled={!canBrand}
                   value={accentColor}
                   onChange={(e) => setAccentColor(e.target.value)}
                   className="h-9 w-12 border border-[#E8E0D6] bg-white cursor-pointer"
@@ -271,24 +221,17 @@ export function StudioBrandingPage() {
           <div>
             <p className="text-xs text-[#66615A] mb-2">Studio Logo Mark (PNG / JPG / WebP, max 300 KB)</p>
             <div className="flex items-center gap-3">
-              <label
-                className={`inline-flex items-center gap-2 px-4 py-2 border border-[#E8E0D6] text-xs ${
-                  canBrand
-                    ? 'text-[#292826] hover:border-[#292826] cursor-pointer'
-                    : 'opacity-50 cursor-not-allowed'
-                }`}
-              >
+              <label className="inline-flex items-center gap-2 px-4 py-2 border border-[#E8E0D6] text-xs text-[#292826] hover:border-[#292826] cursor-pointer">
                 <Upload className="w-3.5 h-3.5" />
                 <span>Upload Logo</span>
                 <input
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
-                  disabled={!canBrand}
                   onChange={handleLogoUpload}
                   className="hidden"
                 />
               </label>
-              {logoDataUrl && canBrand && (
+              {logoDataUrl && (
                 <button
                   type="button"
                   onClick={() => setLogoDataUrl(null)}
@@ -304,7 +247,6 @@ export function StudioBrandingPage() {
             <label className="flex items-center gap-2.5 cursor-pointer">
               <input
                 type="checkbox"
-                disabled={!canBrand}
                 checked={showColophonInPdf}
                 onChange={(e) => setShowColophonInPdf(e.target.checked)}
               />
@@ -315,7 +257,6 @@ export function StudioBrandingPage() {
             <label className="flex items-center gap-2.5 cursor-pointer">
               <input
                 type="checkbox"
-                disabled={!canBrand}
                 checked={clientPresentationEnabled}
                 onChange={(e) => setClientPresentationEnabled(e.target.checked)}
               />
@@ -327,19 +268,17 @@ export function StudioBrandingPage() {
 
           <button
             type="button"
-            disabled={!canBrand || saving}
-            onClick={() => void handleSave()}
-            className="px-6 py-3 bg-[#292826] text-white text-xs font-medium hover:bg-[#3f3d3a] disabled:opacity-40 cursor-pointer"
+            onClick={handleSave}
+            className="px-6 py-3 bg-[#292826] text-white text-xs font-medium hover:bg-[#3f3d3a] cursor-pointer"
           >
-            {saving ? 'Saving Studio Branding…' : 'Save Studio Branding'}
+            Save Studio Branding
           </button>
         </div>
 
-        {/* Live Editorial Preview */}
         <div className="lg:col-span-5 space-y-5">
           <div className="bg-white border border-[#E8E0D6] p-6">
             <p className="text-[11px] uppercase tracking-[0.14em] text-[#66615A] mb-4">
-              Live Client Presentation & PDF Colophon Preview
+              Live Presentation &amp; PDF Colophon Preview
             </p>
             <div className="border border-[#E8E0D6] bg-[#FAF7F2] p-8 text-center space-y-4">
               {logoDataUrl ? (
@@ -353,16 +292,16 @@ export function StudioBrandingPage() {
                   className="font-serif text-2xl tracking-[0.12em]"
                   style={{ color: primaryColor }}
                 >
-                  {(studioName || 'YOUR STUDIO').toUpperCase()}
+                  {(studioName || 'LEQIR STUDIO').toUpperCase()}
                 </p>
               )}
               <p className="text-xs text-[#66615A]">{tagline || 'Fine Art Editorial Photobooks'}</p>
               <div className="py-12 border-y border-[#E8E0D6]/80">
                 <p className="font-serif italic text-xl text-[#292826]">
-                  Client Album Spread Preview
+                  Album Spread Preview
                 </p>
                 <p className="text-[11px] text-[#66615A] mt-1">
-                  Curated by {photographerName || 'Lead Photographer'}
+                  Curated by {photographerName || 'Studio Owner'}
                 </p>
               </div>
               {showColophonInPdf && (
@@ -372,7 +311,7 @@ export function StudioBrandingPage() {
                     style={{ backgroundColor: accentColor }}
                   />
                   <p className="font-serif italic text-xs" style={{ color: accentColor }}>
-                    {pdfFooterText || `Crafted by ${studioName || 'Your Studio'}`}
+                    {pdfFooterText || `Crafted by ${studioName || 'LEQIR Studio'}`}
                   </p>
                 </div>
               )}

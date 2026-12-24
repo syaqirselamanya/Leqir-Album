@@ -1,7 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut as firebaseSignOut, type User } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
-import { checkIsAdmin, ensureUserProfile } from '../services/firestoreService';
+import { isAllowedStudioUser, SOLO_STUDIO_OWNER_EMAIL } from '../lib/studioConfig';
+import { ensureUserProfile } from '../services/firestoreService';
 import type { UserProfile } from '../types/album';
 
 interface AuthContextValue {
@@ -27,29 +28,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const hydrateUser = useCallback(async (firebaseUser: User | null) => {
+  const hydrateUser = useCallback(async (firebaseUser: User | null): Promise<boolean> => {
     if (!firebaseUser) {
       setUser(null);
       setProfile(null);
       setIsAdmin(false);
       setAuthReady(true);
-      return;
+      return false;
+    }
+
+    if (!isAllowedStudioUser(firebaseUser.email)) {
+      await firebaseSignOut(auth).catch(() => undefined);
+      setUser(null);
+      setProfile(null);
+      setIsAdmin(false);
+      setAuthError(
+        `Private studio access is restricted exclusively to ${SOLO_STUDIO_OWNER_EMAIL}.`
+      );
+      setAuthReady(true);
+      return false;
     }
 
     setUser(firebaseUser);
+    setIsAdmin(true);
     try {
-      const [userProfile, adminStatus] = await Promise.all([
-        ensureUserProfile(firebaseUser),
-        checkIsAdmin(firebaseUser),
-      ]);
+      const userProfile = await ensureUserProfile(firebaseUser);
       setProfile(userProfile);
-      setIsAdmin(adminStatus);
     } catch (err) {
       console.error('Failed to hydrate user profile:', err);
       setAuthError('Signed in, but unable to load your studio profile. Please refresh.');
     } finally {
       setAuthReady(true);
     }
+    return true;
   }, []);
 
   useEffect(() => {
@@ -64,8 +75,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthError(null);
     try {
       const result = await signInWithPopup(auth, googleProvider);
-      await hydrateUser(result.user);
-      return true;
+      return await hydrateUser(result.user);
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {

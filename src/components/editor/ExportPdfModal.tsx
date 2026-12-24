@@ -32,22 +32,15 @@ import {
   removeExportHistoryRecord,
   triggerPdfDownload,
 } from '../../features/pdf/exportService';
-import { Link } from 'react-router-dom';
 import { PreflightPanel } from '../pdf/PreflightPanel';
 import { ExportConfigPanel } from '../pdf/ExportConfigPanel';
 import { PdfDocumentViewer } from '../pdf/PdfDocumentViewer';
-import {
-  authorizePdfExportOnServer,
-  CommerceApiError,
-} from '../../services/commerceApiClient';
-import { useCommerceStore } from '../../store/commerceStore';
+import { loadSoloStudioBranding } from '../../lib/studioConfig';
 
 type ExportModalTab = 'preflight' | 'configure' | 'preview' | 'history';
 
 export function ExportPdfModal() {
   const { user } = useAuth();
-  const commerceMe = useCommerceStore((s) => s.me);
-  const fetchCommerceMe = useCommerceStore((s) => s.fetchCommerceMe);
   const {
     project,
     pages,
@@ -66,7 +59,6 @@ export function ExportPdfModal() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [progress, setProgress] = useState<PdfGenerationProgress | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
-  const [upgradePrompt, setUpgradePrompt] = useState<string | null>(null);
   const [generatedResult, setGeneratedResult] = useState<GeneratedPdfResult | null>(null);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
 
@@ -128,7 +120,6 @@ export function ExportPdfModal() {
   const handleGeneratePdf = async () => {
     if (!canStartGeneration) return;
     setExportError(null);
-    setUpgradePrompt(null);
     setDownloadNotice(null);
     setIsGenerating(true);
     setActiveTab('preview');
@@ -137,42 +128,19 @@ export function ExportPdfModal() {
     abortControllerRef.current = controller;
 
     try {
-      let effectiveConfig: PdfExportConfig = {
+      const branding = loadSoloStudioBranding();
+      const effectiveConfig: PdfExportConfig = {
         ...config,
         commercialWatermark: undefined,
-        studioBranding: undefined,
+        studioBranding: branding.showColophonInPdf
+          ? {
+              studioName: branding.studioName,
+              footerText: branding.pdfFooterText,
+              accentColor: branding.accentColor,
+              showColophon: true,
+            }
+          : undefined,
       };
-
-      // Server-side entitlement verification for signed-in real projects
-      if (user && !isDemoMode && project.id !== 'demo') {
-        const exportKey = `exp_${project.id}_${config.profile}_${Date.now().toString(36)}`;
-        const authRes = await authorizePdfExportOnServer({
-          profile: config.profile,
-          exportKey,
-        });
-
-        if (authRes.decision.requiresWatermark) {
-          effectiveConfig = {
-            ...effectiveConfig,
-            commercialWatermark: {
-              enabled: true,
-              text: 'LEQIR ALBUM · FREE PROOF EDITION',
-            },
-          };
-        } else if (authRes.studioBranding?.showColophonInPdf) {
-          effectiveConfig = {
-            ...effectiveConfig,
-            studioBranding: {
-              studioName: authRes.studioBranding.studioName,
-              footerText: authRes.studioBranding.pdfFooterText,
-              accentColor: authRes.studioBranding.accentColor,
-              showColophon: authRes.studioBranding.showColophonInPdf,
-            },
-          };
-        }
-
-        void fetchCommerceMe();
-      }
 
       const { result } = await executeAlbumPdfExport({
         project,
@@ -189,10 +157,7 @@ export function ExportPdfModal() {
       const updatedHistory = await fetchExportHistory(user?.uid);
       setHistoryRecords(updatedHistory);
     } catch (err) {
-      if (err instanceof CommerceApiError) {
-        setUpgradePrompt(err.message);
-        setExportError(err.message);
-      } else if (err instanceof DOMException && err.name === 'AbortError') {
+      if (err instanceof DOMException && err.name === 'AbortError') {
         setExportError('PDF generation was cancelled.');
       } else {
         setExportError(
@@ -431,37 +396,24 @@ export function ExportPdfModal() {
                   <div className="flex items-start gap-2.5 text-[#8F352E]">
                     <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                     <div>
-                      <p className="font-medium">
-                        {upgradePrompt ? 'Plan Upgrade or Export Pass Required' : 'PDF Generation Failed'}
-                      </p>
+                      <p className="font-medium">PDF Generation Failed</p>
                       <p className="mt-0.5">{exportError}</p>
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {upgradePrompt ? (
-                      <Link
-                        to="/dashboard/billing"
-                        onClick={() => setExportModalOpen(false)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#292826] text-white text-xs hover:bg-[#3F3D3A]"
-                      >
-                        Upgrade Plan or Buy Export Pass
-                      </Link>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => void handleGeneratePdf()}
-                        disabled={!canStartGeneration}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#292826] text-white text-xs hover:bg-[#3F3D3A] disabled:opacity-40 cursor-pointer"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" />
-                        <span>Retry Export</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => void handleGeneratePdf()}
+                      disabled={!canStartGeneration}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#292826] text-white text-xs hover:bg-[#3F3D3A] disabled:opacity-40 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Retry Export</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
                         setExportError(null);
-                        setUpgradePrompt(null);
                         setActiveTab('configure');
                       }}
                       className="px-3.5 py-2 border border-[#E8E0D6] bg-white text-[#292826] text-xs hover:bg-[#F7F4EF] cursor-pointer"
@@ -537,19 +489,6 @@ export function ExportPdfModal() {
                       {preflightReport.outputSheetCount === 1 ? 'sheet' : 'sheets'} · Bleed:{' '}
                       {preflightReport.bleedMm} mm.
                     </p>
-                    {user && !isDemoMode && commerceMe && !commerceMe.entitlements.features.watermarkFreeDigitalPdf && config.profile === 'digital' && commerceMe.entitlements.availableDigitalExportPasses === 0 && (
-                      <p className="text-[11px] text-[#8B7355] mt-2">
-                        Free Plan Notice: A subtle LEQIR ALBUM proof watermark will be applied.{' '}
-                        <Link
-                          to="/dashboard/billing"
-                          onClick={() => setExportModalOpen(false)}
-                          className="underline text-[#292826]"
-                        >
-                          Upgrade or use a RM 9 Digital Export Pass
-                        </Link>{' '}
-                        for watermark-free publishing.
-                      </p>
-                    )}
                   </div>
                   <button
                     type="button"

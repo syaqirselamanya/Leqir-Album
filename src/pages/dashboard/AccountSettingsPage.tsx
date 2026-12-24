@@ -141,8 +141,8 @@ export function AccountSettingsPage() {
         </div>
 
         <div className="pt-4 flex items-center justify-between">
-          <p className="text-xs text-[#66615A] capitalize">
-            Current plan: <strong className="text-[#292826] font-medium">{profile?.plan ?? 'personal'}</strong>
+          <p className="text-xs text-[#66615A]">
+            Edition: <strong className="text-[#292826] font-medium">Personal Solo Studio (Free)</strong>
           </p>
           <button
             type="submit"
